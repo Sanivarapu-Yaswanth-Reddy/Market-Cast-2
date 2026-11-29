@@ -1,0 +1,39 @@
+# Phase 4 ablation: p4_gen4 with NO sector fabric (train.edges: []). Same init, seed, data, losses and steps as
+# p4_gen4, so the only difference is the graph. Answers: how much of the simulated co-movement (0.4-0.5 against
+# realised 0.26) comes from the sector web versus the shared noise in CondLN (model/fgn.py)?
+#   python -m marketcast train --config model/p4_gen4_flat.yaml --fold F4 --seed 0
+#
+# Reading: if co-movement stays near p4-gen4's level, the common-mode noise is the main cause. If it falls toward
+# 0.26, the web is the main cause. Compare the two runs at the same step with `eval compare`.
+name: p4-gen4-flat
+phase: P4
+model:
+  mode: gen
+  head_style: scale
+  fat_tails: true
+  d: 256
+  d_e: 128
+  enc_layers: 4
+  enc_heads: 4
+  enc_ff: 512
+  proc_layers: 8
+  proc_heads: 8
+  proc_ff: 1024
+  dropout: 0.1
+  noise_dim: 16
+  cond_dim: 128
+  grad_checkpoint: false
+train:
+  edges: []                 # the ablation: [] = flat model, no tree / corr / glob edges (train/default.yaml)
+  init_from: runs/p4-gen3-F4-s0/ckpt_best.pt
+  lr: 1.0e-4
+  warmup_steps: 300
+  scalar_lr_mult: 10.0
+  n_samples: 4
+  max_steps: 30000
+  w_qlike: 1.0
+  w_basket: 1.0
+  eval_dates: 96
+  eval_samples: 16
+  metric_parts: [crps_z, crps_v, crps_rel, energy, crps_basket, crps_mkt, qlike_h1, qlike_h5, qlike_h20]
+  metric_weights: {qlike_h1: 0.5, qlike_h5: 0.5, qlike_h20: 0.5}
