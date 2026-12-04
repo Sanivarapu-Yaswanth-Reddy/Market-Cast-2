@@ -1,0 +1,41 @@
+# Phase 4, stage S1, third design (D-33, 2026-11-27): scale-first generative heads warm-started from Phase 3.
+#   python -m marketcast train --config model/p4_gen3.yaml --fold F4 --seed 0
+#
+# What changed against p4_gen.yaml, and why (details: dev_plan/08 D-33, model/heads.py docstring)
+#   head_style: scale   each stock's scenario size = the Phase 3 volatility forecast; co-movement is a separate
+#                       knob (common share rho, starts at the realised 0.30), so learning one cannot wreck the other
+#   init_from           encoder, processor and volatility head start from the best Phase 3 checkpoint, which beat
+#                       EWMA by 22 / 34 / 48 % QLIKE on this fold; the overfitted trend head starts fresh
+#   w_qlike: 1          keeps training the volatility forecast inside the generative model
+#   metric_parts        validation = mean of (part / untrained baseline part): every forecast part counts by its
+#                       relative improvement, instead of the daily-return terms dominating the sum
+#   lr 1.5e-4, warm-up 500: half the cold-start rate, the trunk is already trained
+#   eval 96 dates x 16 scenarios: half the noise of 48 x 8, so a 1 % change is visible
+# init_from points at the F4 Phase 3 run: for another fold, train p3_det on that fold first and change the path.
+name: p4-gen3
+phase: P4
+model:
+  mode: gen
+  head_style: scale
+  d: 256
+  d_e: 128
+  enc_layers: 4
+  enc_heads: 4
+  enc_ff: 512
+  proc_layers: 8
+  proc_heads: 8
+  proc_ff: 1024
+  dropout: 0.1
+  noise_dim: 16
+  cond_dim: 128
+  grad_checkpoint: false
+train:
+  init_from: runs/p3-det-F4-s0/ckpt_best.pt
+  lr: 1.5e-4
+  warmup_steps: 500
+  n_samples: 4
+  max_steps: 30000
+  w_qlike: 1.0
+  eval_dates: 96
+  eval_samples: 16
+  metric_parts: [crps_z, crps_v, crps_rel, energy, crps_mkt, qlike_h1, qlike_h5, qlike_h20]

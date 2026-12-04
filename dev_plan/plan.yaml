@@ -10,6 +10,7 @@ phases:
   P4: {name: Generative core, gate: G4, weeks: "12-16"}
   P5: {name: Text and event heads, gate: G5, weeks: "17-20"}
   P6: {name: Live forecasting and product prototype, gate: G6, weeks: "21-26+"}
+  Q: {name: "MarketCast-Q: 63/84/126-session forecasts fed daily (spec: dev_plan/11_MARKETCAST_Q_BUILD_SPEC.md)", gate: GQ}
 
 tasks:
   - {id: P0.1, phase: P0, name: Verify raw download, deps: [], outputs: [reports/P0_raw_inventory.md]}
@@ -60,3 +61,17 @@ tasks:
   - {id: P6.4, phase: P6, name: Explanation layer with number validator, deps: [P6.3], outputs: [src/marketcast/explain]}
   - {id: P6.5, phase: P6, name: Household app integration contract, deps: [P6.3], outputs: [docs/app_integration.md]}
   - {id: G6, phase: P6, name: "Gate G6: 3+ months live calibration", gate: true, deps: [P6.2], outputs: [reports/G6_gate.md]}
+
+  # MarketCast-Q (added 2026-12-03). Specs: dev_plan/11_MARKETCAST_Q_BUILD_SPEC.md; reasoning:
+  # reports/Multi month market forecasting models.md. Owner decisions OD-1..OD-6 are listed in 11 §1.
+  - {id: Q1, phase: Q, name: "Close D-40, extend data, git hygiene", deps: [], outputs: [reports/D40_gate.md]}
+  - {id: Q2, phase: Q, name: "Add 84-session horizon (D-41 adopted)", deps: [], outputs: [src/marketcast/horizons.py, tests/test_long_horizon.py]}
+  - {id: Q3, phase: Q, name: "Baselines B3 DCC, B4 factor, B7 momentum, HAR-IV", deps: [Q2], outputs: [src/marketcast/baselines/dcc.py, src/marketcast/baselines/factor_model.py, src/marketcast/baselines/momentum_quantile.py, reports/scorecard_long.md]}
+  - {id: Q4, phase: Q, name: "Q heads: loadings, cache, tide/current/swimmer, copula", deps: [Q2, Q3], outputs: [src/marketcast/graph/loadings.py, src/marketcast/train/cache_embeddings.py, src/marketcast/baselines/market_head.py, src/marketcast/model/q_heads.py, src/marketcast/model/q_copula.py, configs/model/q1.yaml]}
+  - {id: Q5, phase: Q, name: "Ensemble (Q + B5-long + B6-long) and per-horizon ACI", deps: [Q4], outputs: [src/marketcast/eval/ensemble.py]}
+  - {id: GQ, phase: Q, name: "Gate GQ: D-40 at 63 + D-41 at 84 on MarketCast-Q", gate: true, deps: [Q1, Q5], outputs: [reports/GQ_gate.md]}
+  - {id: Q6, phase: Q, name: "Nightly loop, ledger, partial-path monitor, fallback", deps: [Q5], outputs: [src/marketcast/live, forecasts/live/ledger.csv, RUN_NIGHTLY.bat]}
+  - {id: Q7, phase: Q, name: "Free PIT data: exits, dividends, results, pledges, flows (OD-4 each)", deps: [], outputs: []}
+  - {id: Q8, phase: Q, name: "Graph upgrades: groups, co-holding, IO, estimated global", deps: [Q4, Q7], outputs: []}
+  - {id: Q9, phase: Q, name: "Multi-resolution encoder + market-state gate", deps: [Q8], outputs: []}
+  - {id: Q10, phase: Q, name: "PIT LLM text features, then one-shot vault", deps: [Q6, Q9, GQ], outputs: [reports/vault_log.md]}

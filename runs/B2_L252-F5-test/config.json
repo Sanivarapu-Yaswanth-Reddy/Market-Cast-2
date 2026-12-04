@@ -1,0 +1,20 @@
+{
+  "run_id": "B2_L252-F5-test@5ae4f89c86bf",
+  "run_name": "B2_L252-F5-test",
+  "config_hash": "5ae4f89c86bf2e6d0e8072dfb79f362969dda06dd06f597de089a2bc379761d4",
+  "git_commit": "e0dd26aa3cc741e11c31246c3656595d25389332+dirty",
+  "code_hash": "sha256:bbde4604aac7134b58c2e2e9ec0e562bf41b521152fe29e9e695828c49b9fcb2",
+  "data_snapshot": "content:1a2a1764fb26acc84bb74f8f90c5ec789c45eb40f1dd4ccc149b57b772487cf2",
+  "fold": "F5",
+  "seed": 0,
+  "smoke": false,
+  "overrides": [],
+  "config": {
+    "baseline": "B2",
+    "paths": 256,
+    "every": 5,
+    "split": "test",
+    "phase": "P2",
+    "horizon": 252
+  }
+}

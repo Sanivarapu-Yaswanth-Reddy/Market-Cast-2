@@ -1,0 +1,15 @@
+{
+  "run_id": "p4-gen-F4-s0@f3fac70314f6",
+  "run_name": "p4-gen-F4-s0",
+  "config_hash": "f3fac70314f638570499b8bf42ac06ca32b12f110bbeaa9aadec170f1c788218",
+  "git_commit": "nogit",
+  "data_snapshot": "sha256:61b8ccd3a00791539dab36ee982452f082c46e02566acea73378dcaa3cad52a5",
+  "fold": "F4",
+  "seed": 0,
+  "smoke": false,
+  "status": "early_stopped",
+  "best_val_metric": 1.2456751512363553,
+  "steps": 11000,
+  "minutes": 201.7,
+  "params": 17110805
+}

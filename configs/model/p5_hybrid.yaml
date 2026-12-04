@@ -1,0 +1,58 @@
+# Phase 5 hybrid (decision D-37, 2026-11-29): p4-gen4 + direct horizon heads + long-memory input.
+#   python -m marketcast train --config model/p5_hybrid.yaml --fold F4 --seed 0 --set train.allow_before_g2=true
+#   python -m marketcast eval score --run p5-hybrid-F4-s0 --split val --every 5                  # short layout: 1 ... 63
+#   python -m marketcast eval score --run p5-hybrid-F4-s0 --split test --every 5 --horizon 252   # long test year (2021)
+#   python -m marketcast eval compare --models p5-hybrid-F4-s0 --vs B0,B2,b6-tft-long-F4-s0,p4-gen4-F4-s0 --fold F4 --split val
+#
+# What it adds to p4_gen4.yaml (model/horizon_heads.py, targets/long_horizon.py)
+#   horizon_heads   11 quantiles + variance + factor-copula dependence per horizon, on one noise-free processor
+#                   pass of the sector web. Horizons in sessions: 20 = month and 63 = quarter (PRIMARY tier:
+#                   validated, selected on); 126 / 252 = half-year / year (OUTLOOK tier: shown as low confidence,
+#                   never selected on: their validation outcomes overlap the short test year, eval/folds.py).
+#                   1 and 5 feed ensemble copula coupling with the daily scenarios (eval/score.hybrid_marginals).
+#   long_context    the past year in 12 monthly blocks (return, volatility) + 52-week momentum / drawdown, added
+#                   to each stock's state before the web, zero-initialised (the warm start is unchanged)
+#   freeze_short_steps  the first 1,500 steps train only the new parts, so p4-gen4's volatility skill is not
+#                   disturbed by fresh heads' early gradients; then everything trains at lr 1e-4
+#   loss weights    horizons.LOSS_WEIGHT (20, 63: 1.0; 126: 0.5; 252: 0.25; 1, 5: 0.5), each / sqrt(h / 20) above a
+#                   month (overlapping windows carry fewer independent outcomes)
+name: p5-hybrid
+phase: P5
+model:
+  mode: gen
+  head_style: scale
+  fat_tails: true
+  d: 256
+  d_e: 128
+  enc_layers: 4
+  enc_heads: 4
+  enc_ff: 512
+  proc_layers: 8
+  proc_heads: 8
+  proc_ff: 1024
+  dropout: 0.1
+  noise_dim: 16
+  cond_dim: 128
+  grad_checkpoint: false
+  long_context: true
+  horizon_heads: [1, 5, 20, 63, 126, 252]
+train:
+  init_from: runs/p4-gen4-F4-s0/ckpt_best.pt
+  init_skip: ["heads.trend."]
+  lr: 1.0e-4
+  warmup_steps: 300
+  scalar_lr_mult: 10.0
+  n_samples: 4
+  max_steps: 30000
+  w_qlike: 1.0
+  w_basket: 1.0
+  w_horizon: 1.0            # weight of the direct heads' loss (losses.horizon_loss)
+  w_qlike_h: 1.0            # QLIKE of the direct heads' variance
+  w_basket_h: 1.0           # basket CRPS of the direct heads' copula scenarios (dependence per horizon)
+  freeze_short_steps: 1500
+  eval_dates: 96
+  eval_samples: 16
+  # model selection: the p4-gen4 parts + the primary-tier direct-head parts (no h > 63: loop._check_metric_parts)
+  metric_parts: [crps_z, crps_v, crps_rel, energy, crps_basket, crps_mkt, qlike_h1, qlike_h5, qlike_h20,
+                 pinball_h20, pinball_h63, qlike_h63, basket_h63]
+  metric_weights: {qlike_h1: 0.5, qlike_h5: 0.5, qlike_h20: 0.5, qlike_h63: 0.5, basket_h63: 0.5}

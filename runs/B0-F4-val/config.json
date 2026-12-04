@@ -1,16 +1,16 @@
 {
-  "run_id": "B0-F4-val@92bc8dde7e88",
+  "run_id": "B0-F4-val@24fedec24aaa",
   "run_name": "B0-F4-val",
-  "config_hash": "92bc8dde7e880b4e127602408176c5ee68135415cd445384078f7d39f9ca75b8",
+  "config_hash": "24fedec24aaacb49d87efcd7b06043d0552d3649e24cdca060895aee916d4104",
   "git_commit": "nogit",
-  "data_snapshot": "sha256:fe208cfdb148bb500cc888903b3cc251d74cbfc52dde1625cbd6cc32634a117b",
+  "data_snapshot": "sha256:6ac666b9389e0307561594e7b47381054403a12368558edbcc70ceef3b3a367f",
   "fold": "F4",
   "seed": 0,
   "smoke": false,
   "config": {
     "baseline": "B0",
-    "paths": 128,
-    "every": 40,
+    "paths": 256,
+    "every": 1,
     "split": "val",
     "phase": "P2"
   }

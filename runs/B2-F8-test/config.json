@@ -3,7 +3,7 @@
   "run_name": "B2-F8-test",
   "config_hash": "8703a9d300f9240b3f5b5ab994fb50fa656cc285bcf780599025367398a51f06",
   "git_commit": "nogit",
-  "data_snapshot": "sha256:a11d83a422ec0622ee4daa59aaa67831cf2d7037979fc2bfc367d6947077e161",
+  "data_snapshot": "sha256:6ac666b9389e0307561594e7b47381054403a12368558edbcc70ceef3b3a367f",
   "fold": "F8",
   "seed": 0,
   "smoke": false,

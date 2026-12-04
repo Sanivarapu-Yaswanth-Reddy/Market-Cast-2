@@ -49,8 +49,21 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent          # the Market Cast folder
-DATA = ROOT / "data" / "raw"
-MANIFEST = ROOT / "data" / "manifest.csv"
+def _data_root() -> Path:
+    """Same rule as marketcast._resolve_data_root: MARKETCAST_DATA, else <project>/data if it holds anything,
+    else the sibling <project>/../data that holds the pipeline's tables (moved there 2026-11-20)."""
+    env = os.environ.get("MARKETCAST_DATA")
+    if env:
+        return Path(env).expanduser().resolve()
+    inside = ROOT / "data"
+    if inside.is_dir() and any(inside.iterdir()):
+        return inside
+    sib = ROOT.parent / "data"
+    return sib if (sib / "targets" / "meta.json").exists() or (sib / "processed").is_dir() else inside
+
+
+DATA = _data_root() / "raw"
+MANIFEST = _data_root() / "manifest.csv"
 
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/130.0 Safari/537.36")

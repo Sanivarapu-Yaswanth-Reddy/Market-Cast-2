@@ -1,0 +1,23 @@
+{
+  "run_id": "p4-gen4-flat-F4-s0-smoke@f47743820872",
+  "run_name": "p4-gen4-flat-F4-s0-smoke",
+  "config_hash": "f4774382087280cd1ceb8d6b580669c448d2e1f577334d012140a9233124f683",
+  "git_commit": "nogit",
+  "data_snapshot": "sha256:9cd40b83f0f34e9343ca798b90caa774832c23d677d24cc580e8c34e8bb58e8b",
+  "fold": "F4",
+  "seed": 0,
+  "smoke": true,
+  "status": "finished",
+  "best_val_metric": 0.9607614918914441,
+  "steps": 3,
+  "minutes": 0.0,
+  "params": 109041,
+  "verdict": "learning",
+  "best_skill": 0.03923850810855589,
+  "best_xcorr": 0.36097340405293993,
+  "xcorr_real": 0.2235465906971324,
+  "best_cov80": 0.8229166567325592,
+  "reference_metric": 1.0,
+  "flags_seen": [],
+  "trend_frozen": false
+}

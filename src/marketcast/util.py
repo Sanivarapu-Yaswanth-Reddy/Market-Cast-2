@@ -154,35 +154,92 @@ def config_hash(cfg: dict) -> str:
     return hashlib.sha256(json.dumps(cfg, sort_keys=True, default=_json_default).encode()).hexdigest()
 
 
-def snapshot_hash(paths: Iterable[str | Path]) -> str:
-    """Data snapshot hash: sha256 over the sorted (path, size, mtime) of the files a run read (07 §4).
+CONTENT_HASH_MAX = 64 * 2 ** 20   # files up to 64 MB are hashed by content; larger ones by size only
 
-    Directories are expanded recursively. Missing paths are recorded as missing rather than raising,
-    so a run on the GPU machine (which has no raw data) still gets a stable, honest hash.
+
+def _file_digest(q: Path) -> str:
+    st = q.stat()
+    if st.st_size > CONTENT_HASH_MAX:
+        return f"size:{st.st_size}"
+    h = hashlib.sha256()
+    with open(q, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def snapshot_hash(paths: Iterable[str | Path], root: str | Path | None = None) -> str:
+    """Data snapshot hash over the files a run read (07 §4): sha256 of the sorted (path relative to the data root,
+    content digest) pairs, prefixed "content:".
+
+    Content, not (absolute path, mtime): the same data copied to the cloud (/tmp/mc/data, fresh mtimes) must give
+    the same hash as on this PC, otherwise a cloud model and a local baseline cannot be shown to have read the same
+    data (workforce audit A4, 2026-12-02; the older "sha256:" hashes in the registry used path + mtime and are not
+    comparable across machines). Runs pass the small meta / normaliser JSON files, which record the shapes, date
+    ranges and build parameters of the arrays they describe. Missing paths are recorded as missing.
     """
-    items: list[tuple[str, int, int]] = []
+    from marketcast import DATA
+
+    base = Path(root) if root is not None else DATA
+    items: list[tuple[str, str]] = []
     for p in paths:
         p = Path(p)
         files = [q for q in p.rglob("*") if q.is_file()] if p.is_dir() else [p]
         for q in files:
-            if q.exists():
-                st = q.stat()
-                items.append((q.as_posix(), st.st_size, int(st.st_mtime)))
-            else:
-                items.append((q.as_posix(), -1, -1))
+            try:
+                rel = q.resolve().relative_to(base.resolve()).as_posix()
+            except ValueError:
+                rel = q.name
+            items.append((rel, _file_digest(q) if q.exists() else "missing"))
     h = hashlib.sha256()
     for it in sorted(items):
         h.update(repr(it).encode())
+    return "content:" + h.hexdigest()
+
+
+def code_hash() -> str:
+    """sha256 over the sorted (relative path, content) of every .py file of the marketcast package that is running.
+
+    Runs before 2026-12-03 recorded git_commit "nogit" (git was installed but not on PATH), and cloud bundles carry
+    no .git, so this is what ties a run to the exact code it ran, here or in the cloud bundle (workforce audit A3). Line endings are normalised so a Windows checkout and
+    the Linux bundle of the same source give the same hash."""
+    pkg = Path(__file__).resolve().parent
+    h = hashlib.sha256()
+    for q in sorted(pkg.rglob("*.py")):
+        if "__pycache__" in q.parts:
+            continue
+        h.update(q.relative_to(pkg).as_posix().encode())
+        h.update(q.read_bytes().replace(b"\r\n", b"\n"))
     return "sha256:" + h.hexdigest()
 
 
+def _git_exe() -> str:
+    """git on PATH, else the standard Git for Windows install (installed on the data PC 2026-11-30 but not on
+    PATH, which is why earlier run records say "nogit")."""
+    import shutil
+
+    found = shutil.which("git")
+    if found:
+        return found
+    for cand in (Path(r"C:\Program Files\Git\cmd\git.exe"), Path(r"C:\Program Files (x86)\Git\cmd\git.exe")):
+        if cand.exists():
+            return str(cand)
+    return "git"
+
+
 def git_commit() -> str:
-    """Current git commit, or 'nogit' (git is not on PATH on the data PC; see reports/P0_environment.md)."""
+    """Current git commit, with '+dirty' when the working tree has uncommitted changes, or 'nogit'."""
     import subprocess
 
     try:
-        out = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, timeout=10)
-        return out.stdout.strip() or "nogit"
+        exe = _git_exe()
+        out = subprocess.run([exe, "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, timeout=10)
+        sha = out.stdout.strip()
+        if not sha:
+            return "nogit"
+        st = subprocess.run([exe, "status", "--porcelain", "--untracked-files=no"], cwd=ROOT,
+                            capture_output=True, text=True, timeout=20)
+        return sha + ("+dirty" if st.stdout.strip() else "")
     except (OSError, subprocess.SubprocessError):
         return "nogit"
 

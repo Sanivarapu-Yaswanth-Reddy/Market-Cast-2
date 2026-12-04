@@ -7,6 +7,17 @@ FOLDS (configs/folds.yaml, written by `python -m marketcast folds make`)
     so no 20-day target window of the earlier split can touch the later one, plus a 20-session gap.
     The same trimming is applied before the vault boundary, so no non-vault target ever reads 2026 data.
 
+LONG HORIZONS (D-37, 2026-11-29; owner-approved boundary change, 00 §7)
+    Every (decision date t, horizon h) target is usable in a split only if  t + h <= next boundary - E.
+    * train: next boundary = first validation decision date. split_rows(horizon=h) trims the train rows by h + E;
+      the training loader instead keeps the short-horizon train rows and MASKS each long target that would cross
+      (`target_limits`), so short-horizon training is unchanged.
+    * h <= 63 (quarterly is a primary-tier horizon): the usual layout val V / test V+1, purged by h + E.
+    * h > 63 (half-year, year: the outlook tier): validation targets of year V run into V+1, so the long test
+      year is V+2 (`test_long`); validation is trimmed against it and the test rows are test_long's.
+    * outlook horizons (h > 63) must never enter model selection: their validation outcomes overlap the short test
+      year (enforced by train/loop.py).
+
 HELD-OUT COMPANIES (configs/heldout_companies.txt)
     named 20 (dev_plan/heldout_named_20.csv) + a stratified top-up to ~15% of companies ever in MC500:
     bucket = (sector, size tercile by lifetime median traded value); inside a bucket order by sha256(key) and
@@ -29,6 +40,7 @@ from marketcast.util import get_logger, load_yaml, write_text, write_yaml
 
 log = get_logger("eval.folds")
 H, E = 20, 20
+LONG_LAYOUT_MIN_H = 64          # horizons above this use the val V / test V+2 layout (D-37)
 VAULT_START = pd.Timestamp("2026-01-01")
 FOLDS_PATH = CONFIGS / "folds.yaml"
 HELDOUT_PATH = CONFIGS / "heldout_companies.txt"
@@ -40,7 +52,7 @@ def default_folds() -> dict:
     folds = {}
     for i in range(1, 10):
         folds[f"F{i}"] = {"train": ["2008-01-01", f"{2014 + i}-12-31"], "val": [f"{2015 + i}-01-01", f"{2015 + i}-12-31"],
-                          "test": [f"{2016 + i}-01-01", f"{2016 + i}-12-31"]}
+                          "test": [f"{2016 + i}-01-01", f"{2016 + i}-12-31"], "test_long": [f"{2017 + i}-01-01", f"{2017 + i}-12-31"]}
     folds["Vault"] = {"train": ["2008-01-01", "2024-12-31"], "val": ["2025-01-01", "2025-12-31"], "test": ["2026-01-01", "2099-12-31"]}
     return {"horizon": H, "embargo": E, "vault_start": str(VAULT_START.date()), "fast": FAST_FOLDS, "folds": folds}
 
@@ -79,21 +91,66 @@ class Split:
     test: np.ndarray
 
 
-def split_rows(fold: str, sessions: pd.DatetimeIndex, cfg: dict | None = None, allow_vault: bool = False) -> Split:
-    """Decision-date rows of one fold after purge and embargo.
+def _test_long_range(f: dict) -> list[str]:
+    """The long-horizon test year (D-37): explicit `test_long`, else validation year + 2."""
+    if "test_long" in f:
+        return f["test_long"]
+    y = pd.Timestamp(f["val"][0]).year + 2
+    return [f"{y}-01-01", f"{y}-12-31"]
+
+
+def _raw_rows(f: dict, sessions: pd.DatetimeIndex, long_layout: bool) -> dict:
+    rows = {}
+    for name in ("train", "val", "test"):
+        rng = _test_long_range(f) if (name == "test" and long_layout) else f[name]
+        lo, hi = pd.Timestamp(rng[0]), pd.Timestamp(rng[1])
+        rows[name] = np.flatnonzero((sessions >= lo) & (sessions <= hi))
+    if long_layout and pd.Timestamp(f["test"][0]) < VAULT_START:
+        # a non-vault fold's long test year may fall in the vault (F9: val 2024 -> 2026): it simply has no long test
+        rows["test"] = rows["test"][sessions[rows["test"]] < VAULT_START]
+    return rows
+
+
+def target_limits(fold: str, sessions: pd.DatetimeIndex, split: str, horizons, cfg: dict | None = None) -> dict[int, int]:
+    """{h: last row a target window of decision dates in `split` may END on} (D-37). A target (t, h) is usable iff
+    t + h <= limit[h]. limit = next boundary - E for train / val (the boundary is the first decision row of the
+    next split: val for train; test, or test_long for h > 63, for val), the same rule split_rows applies to rows;
+    for test, the last row before the vault start or the data end.
+    The training loader masks every long target beyond its limit, so the short-horizon train rows stay as they are."""
+    cfg = cfg or load_folds()
+    f = cfg["folds"][fold]
+    e = int(cfg.get("embargo", E))
+    sessions = pd.DatetimeIndex(sessions)
+    vault_row = int(sessions.searchsorted(VAULT_START, "left"))
+    out = {}
+    for h in horizons:
+        rows = _raw_rows(f, sessions, h >= LONG_LAYOUT_MIN_H)
+        is_vault_fold = len(rows["test"]) and sessions[rows["test"][0]] >= VAULT_START
+        end = len(sessions) - 1 if is_vault_fold else min(vault_row, len(sessions)) - 1
+        nxt = {"train": rows["val"], "val": rows["test"]}.get(split)
+        if nxt is None:
+            out[int(h)] = end
+        else:
+            first = int(nxt[0]) if len(nxt) else len(sessions)
+            out[int(h)] = min(first - e, end)
+    return out
+
+
+def split_rows(fold: str, sessions: pd.DatetimeIndex, cfg: dict | None = None, allow_vault: bool = False, horizon: int | None = None) -> Split:
+    """Decision-date rows of one fold after purge and embargo, for targets of `horizon` sessions (default: the
+    fold file's horizon, 20).
 
     A decision date t needs its targets t+1..t+H to lie strictly before the next split's first decision date
     minus E sessions; equivalently row(t) <= row(first of next split) - (H + E). The test split is trimmed the
-    same way against the vault start and against the end of the data (targets must exist).
+    same way against the vault start and against the end of the data (targets must exist). For H > 63 the test
+    rows are the long test year (validation year + 2, D-37) and validation is trimmed against it.
     """
     cfg = cfg or load_folds()
     f = cfg["folds"][fold]
-    h, e = int(cfg.get("horizon", H)), int(cfg.get("embargo", E))
+    h = int(horizon if horizon is not None else cfg.get("horizon", H))
+    e = int(cfg.get("embargo", E))
     sessions = pd.DatetimeIndex(sessions)
-    rows = {}
-    for name in ("train", "val", "test"):
-        lo, hi = pd.Timestamp(f[name][0]), pd.Timestamp(f[name][1])
-        rows[name] = np.flatnonzero((sessions >= lo) & (sessions <= hi))
+    rows = _raw_rows(f, sessions, h >= LONG_LAYOUT_MIN_H)
     vault_row = int(sessions.searchsorted(VAULT_START, "left"))
     is_vault_fold = len(rows["test"]) and sessions[rows["test"][0]] >= VAULT_START
     if is_vault_fold:
@@ -103,26 +160,36 @@ def split_rows(fold: str, sessions: pd.DatetimeIndex, cfg: dict | None = None, a
     nxt_test = rows["test"][0] if len(rows["test"]) else len(sessions)
     rows["train"] = rows["train"][rows["train"] <= nxt_val - (h + e)]
     rows["val"] = rows["val"][rows["val"] <= nxt_test - (h + e)]
-    # test: its 20-day targets must exist and (outside the vault fold) must end before the vault starts
+    # test: its targets must exist and (outside the vault fold) must end before the vault starts
     end = len(sessions) if is_vault_fold else min(vault_row, len(sessions))
     rows["test"] = rows["test"][rows["test"] + h <= end - 1]
     return Split(fold, rows["train"], rows["val"], rows["test"])
 
 
-def check_boundaries(sessions: pd.DatetimeIndex, cfg: dict | None = None) -> list[str]:
-    """05 §9 test 5: return a list of violations (empty = pass). Vault fold is checked without opening it."""
+def check_boundaries(sessions: pd.DatetimeIndex, cfg: dict | None = None, horizons=None) -> list[str]:
+    """05 §9 test 5: return a list of violations (empty = pass), for every horizon (default: the fold file's
+    horizon plus the long horizons of D-37). Vault fold is checked without opening it."""
+    from marketcast.horizons import ALL
+
     cfg = cfg or load_folds()
-    h, e = int(cfg.get("horizon", H)), int(cfg.get("embargo", E))
+    e = int(cfg.get("embargo", E))
+    hs = sorted({int(cfg.get("horizon", H)), *ALL}) if horizons is None else list(horizons)
     bad = []
     for name in cfg["folds"]:
         if name == "Vault":
             continue
-        s = split_rows(name, sessions, cfg)
-        for a, b, la, lb in [(s.train, s.val, "train", "val"), (s.val, s.test, "val", "test")]:
-            if len(a) and len(b) and not (a.max() + h < b.min() - e + 1):
-                bad.append(f"{name}: {la} target end row {a.max() + h} not < {lb} start {b.min()} - embargo {e}")
-        if len(s.test) and sessions[min(s.test.max() + h, len(sessions) - 1)] >= VAULT_START:
-            bad.append(f"{name}: test targets reach the vault")
+        for h in hs:
+            s = split_rows(name, sessions, cfg, horizon=h)
+            for a, b, la, lb in [(s.train, s.val, "train", "val"), (s.val, s.test, "val", "test")]:
+                if len(a) and len(b) and not (a.max() + h < b.min() - e + 1):
+                    bad.append(f"{name} h={h}: {la} target end row {a.max() + h} not < {lb} start {b.min()} - embargo {e}")
+            if len(s.test) and sessions[min(s.test.max() + h, len(sessions) - 1)] >= VAULT_START:
+                bad.append(f"{name} h={h}: test targets reach the vault")
+            for split in ("train", "val"):                         # the loader's per-target masks obey the same rule
+                lim = target_limits(name, sessions, split, [h], cfg)[h]
+                nxt = s.val if split == "train" else s.test
+                if len(nxt) and lim > nxt.min() - e:
+                    bad.append(f"{name} h={h}: {split} target limit {lim} reaches {nxt.min()} - embargo {e}")
     return bad
 
 

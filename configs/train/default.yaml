@@ -21,6 +21,10 @@ train:
   w_mkt: 0.1                # market-index head
   w_trend: 0.1              # trend cross-check head (cross-entropy)
   w_cons: 0.0               # market-consistency penalty (head vs member aggregate); off until tuned
+  w_joint: 0.5              # basket energy score (D-28): teaches how much stocks move TOGETHER; 0 = off
+  joint_size: 32            # stocks per random basket
+  joint_baskets: 4          # baskets per date
+  w_rel: 1.0                # CRPS of market-relative returns (D-31): stops "all stocks move as one"; 0 = off
   # ---- data
   universe: member500       # member500 (default) or member1000 (wider-training ablation, 02 §5)
   edges: [tree, corr, glob] # fabric ablation switch (P3.5): any subset; [] = flat model
@@ -31,6 +35,13 @@ train:
   eval_dates: 48            # validation decision dates per pass (evenly spaced over the validation year)
   eval_samples: 8           # noise scenarios per date at validation
   patience: 5               # early stopping: evaluations without improvement
+  # D-32 "is it actually predicting" guards (src/marketcast/train/guards.py)
+  guard_collapse_margin: 0.30   # collapsed if simulated cross-stock corr > realised (per-date mean, D-35) + this ...
+  guard_collapse_abs: 0.9       # ... or > this; collapsed checkpoints are never saved as best
+  guard_cov_tol: 0.10           # flag if the 10-90 % range covers outside 0.8 +/- this
+  guard_trend_patience: 2       # freeze the trend head after this many evaluations worse than "no idea"
+  guard_min_evals: 3            # flag "no_skill" from this evaluation on if the run never beat its untrained start
+  guard_stop_no_skill: 5        # stop the run (status no_skill) after this many evaluations without skill; 0 = never
   log_every: 50
   ckpt_every: 500
   mlflow: false             # mirror metrics to ./mlruns if MLflow is installed

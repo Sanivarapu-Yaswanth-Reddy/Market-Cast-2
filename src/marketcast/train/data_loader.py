@@ -69,10 +69,21 @@ class Store:
             ok &= ~self.heldout
         return np.flatnonzero(ok)
 
+    def _full_short(self, row: int, cols: np.ndarray, h: int) -> np.ndarray:
+        """Short-horizon validity (unchanged rule): every day of t+1..t+h is a valid target."""
+        if row + h >= len(self.dates):
+            return np.zeros(len(cols), dtype=bool)
+        m = np.asarray(self.panel["target_mask"][row + 1: row + 1 + h][:, cols]).astype(bool)
+        e = np.asarray(self.panel["ell"][row + 1: row + 1 + h][:, cols], dtype=np.float64)
+        return m.all(axis=0) & np.isfinite(e).all(axis=0)
+
     def make(self, row: int, train: bool, k_steps: int = 1, with_state: bool = False, max_nodes: int | None = None,
-             rng: np.random.Generator | None = None) -> Batch:
+             rng: np.random.Generator | None = None, long_h: tuple = (), limits: dict | None = None, long_ctx: bool = False) -> Batch:
         """Build the batch of decision row `row`. k_steps = number of future days with targets (1 = single-step).
-        with_state adds the raw history buffers the rollout needs. max_nodes subsamples stocks (smoke tests)."""
+        with_state adds the raw history buffers the rollout needs. max_nodes subsamples stocks (smoke tests).
+        D-37: long_h = extra horizons of the direct heads (targets zL / rvL, targets/long_horizon.py); limits {h: last
+        row a target window may end on} (eval.folds.target_limits) masks any target that would cross the next
+        split's purge boundary; long_ctx adds the long-memory input x_long."""
         p = self.panel
         if row < HIST - 1 + 252:
             raise ValueError(f"decision row {row} is too early: need {HIST + 251} sessions of history")
@@ -123,6 +134,29 @@ class Store:
                 rv2_h[:, i] = np.where(w_ok, w_rv.sum(axis=0), np.nan)
                 rv2_m[:, i] = w_ok
         tg["rv2_h"], tg["rv2_mask"] = torch.from_numpy(rv2_h), torch.from_numpy(rv2_m)
+        if long_h:                                                                           # D-37 direct-head targets
+            from marketcast.targets.long_horizon import long_window
+
+            nl = len(long_h)
+            zl, rvl = np.full((n, nl), np.nan, dtype=np.float32), np.full((n, nl), np.nan, dtype=np.float32)
+            mz, mr = np.zeros((n, nl), dtype=bool), np.zeros((n, nl), dtype=bool)
+            for i, h in enumerate(long_h):
+                if limits is not None and row + h > limits.get(int(h), row + h):
+                    continue                                                                 # window crosses the purge boundary
+                if h in DET_H:                                                               # short horizons: the existing rule
+                    j = DET_H.index(h)
+                    full = self._full_short(row, cols, h)
+                    if not full.any():
+                        continue
+                    zz = np.asarray(p["ell"][row + 1: row + 1 + h][:, cols], dtype=np.float64).sum(axis=0) / (sigma * np.sqrt(h))
+                    mz[:, i] = full & np.isfinite(zz)
+                    zl[:, i] = np.where(mz[:, i], zz, np.nan)
+                    rvl[:, i], mr[:, i] = rv2_h[:, j], rv2_m[:, j]
+                else:
+                    z_, r_, oz, orv, _ = long_window(p, row, cols, int(h))
+                    zl[:, i], rvl[:, i], mz[:, i], mr[:, i] = z_, r_, oz, orv
+            tg["zL"], tg["rvL"] = torch.from_numpy(zl), torch.from_numpy(rvl)
+            tg["maskL"], tg["rvL_mask"] = torch.from_numpy(mz), torch.from_numpy(mr)
         # market head and trend cross-check labels
         nxt = row + 1
         mz = self.m_ell[nxt] / self.m_sigma[row] if nxt < len(self.dates) else np.nan
@@ -138,9 +172,14 @@ class Store:
             tg.update(ell_hist=hist("ell", 252), z_hist=hist("z", 60), rv2_hist=hist("rv2", 60), v_hist=hist("v", 20),
                       s2=torch.from_numpy(np.asarray(p["s2"][row, cols], dtype=np.float32)),
                       sigma_floor=torch.tensor(float(self.floor[row])), has_fo=torch.from_numpy(np.asarray(p["has_fo"][row, cols]).astype(bool)))
+        x_long = None
+        if long_ctx:
+            from marketcast.targets.long_horizon import long_context
+
+            x_long = torch.from_numpy(long_context(p, row, cols))
         return Batch(x_s, mask_s, x_g, f_hist, f_fut, torch.from_numpy(np.log(sigma)), torch.from_numpy(gr.node_type), edges, child_w,
                      n_stock=n, market_idx=gr.offsets["market"], targets=tg,
-                     meta={"row": int(row), "date": str(self.dates[row].date()), "cols": cols})
+                     meta={"row": int(row), "date": str(self.dates[row].date()), "cols": cols}, x_long=x_long)
 
 
 class StoreDataset(torch.utils.data.Dataset):
@@ -148,9 +187,11 @@ class StoreDataset(torch.utils.data.Dataset):
     survive pickling on Windows)."""
 
     def __init__(self, fold: str, rows: np.ndarray, train: bool, k_steps: int = 1, with_state: bool = False, max_nodes: int | None = None,
-                 use_edges: tuple[str, ...] = ("tree", "corr", "glob"), universe: str = "member500", allow_vault: bool = False):
+                 use_edges: tuple[str, ...] = ("tree", "corr", "glob"), universe: str = "member500", allow_vault: bool = False,
+                 long_h: tuple = (), limits: dict | None = None, long_ctx: bool = False):
         self.fold, self.rows, self.train, self.k_steps, self.with_state = fold, np.asarray(rows, dtype=np.int64), train, k_steps, with_state
         self.max_nodes, self.use_edges, self.universe = max_nodes, use_edges, universe
+        self.long_h, self.limits, self.long_ctx = tuple(int(h) for h in long_h), limits, long_ctx
         self._store: Store | None = None
         dates = ModelPanel().dates
         assert_not_vault(dates[self.rows], allow_vault, who=f"StoreDataset({fold})")
@@ -167,7 +208,8 @@ class StoreDataset(torch.utils.data.Dataset):
         return len(self.rows)
 
     def __getitem__(self, i: int) -> Batch:
-        return self.store.make(int(self.rows[i]), self.train, self.k_steps, self.with_state, self.max_nodes)
+        return self.store.make(int(self.rows[i]), self.train, self.k_steps, self.with_state, self.max_nodes,
+                               long_h=self.long_h, limits=self.limits, long_ctx=self.long_ctx)
 
 
 def loader(ds: StoreDataset, shuffle: bool, seed: int = 0, workers: int = 0) -> torch.utils.data.DataLoader:

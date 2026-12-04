@@ -86,14 +86,14 @@ server = standard-library HTTP bound to 127.0.0.1, `static/index.html` = the pag
 |---|---|---|
 | `src/marketcast/data/` | raw → processed tables and reference tables | `build_panel.py`, `wide.py` |
 | `src/marketcast/pit/` | point-in-time clock and DuckDB store | `lags.py` |
-| `src/marketcast/targets/` | return / volatility formulas, labels, the model panel | `returns.py`, `build.py` |
+| `src/marketcast/targets/` | return / volatility formulas, labels, the model panel; long-horizon windows (D-37) | `returns.py`, `build.py`, `long_horizon.py` |
 | `src/marketcast/features/` | stock channels, global nodes, forcings, normalisers | `stock.py` |
-| `src/marketcast/graph/` | sector fabric: tree, significance, correlation edges | `fabric.py` |
-| `src/marketcast/model/` | encoder, edge attention, FGN noise, processor, heads, rollout | `marketcast.py` |
+| `src/marketcast/graph/` | sector fabric: tree, significance, correlation edges; data-driven dependence values (D-38, off by default) | `fabric.py`, `dependence.py` |
+| `src/marketcast/model/` | encoder, edge attention, FGN noise, processor, heads, rollout; direct horizon heads of the hybrid (D-37); B6 TFT | `marketcast.py`, `horizon_heads.py` |
 | `src/marketcast/train/` | batch assembly, losses, training loop, run log | `loop.py`, `data_loader.py` |
-| `src/marketcast/eval/` | folds, forecast object + scorer, metrics, scorecard | `forecast.py`, `folds.py` |
+| `src/marketcast/eval/` | folds (per-horizon purge), forecast object + scorer, metrics, `eval compare` (identical cells, joint scores, Holm, pooled folds), adaptive conformal calibration, scorecard | `forecast.py`, `folds.py`, `compare.py` |
 | `src/marketcast/baselines/` | B0, B1, B2, B5, trend baselines, runner | `run.py` |
-| `src/marketcast/readout/`, `decision/`, `explain/` | path readouts, portfolio JSON, number validator | `decision/portfolio.py` |
+| `src/marketcast/readout/`, `decision/`, `explain/` | path readouts, swing-trend calls with evidence (D-37), portfolio JSON, number validator | `decision/portfolio.py`, `readout/swing.py` |
 | `configs/` | every tunable or curated input (lags, events, sectors, edges, folds, model, train) | each file's header |
 | `tests/` | formulas by hand, PIT rules, model structure, real-data leakage checks | `test_real_data.py` |
 
@@ -114,7 +114,7 @@ server = standard-library HTTP bound to 127.0.0.1, `static/index.html` = the pag
 * **Windows**: `marketcast/__init__.py` fixes two silent native crashes (MKL DLL path without
   `conda activate`; duplicate OpenMP runtime with pip torch). Import `marketcast` before heavy numerics.
 
-## 5. Status against the plan (2026-11-16)
+## 5. Status against the plan (updated 2026-12-02)
 
 | Plan task | Code | Run on real data | Open |
 |---|---|---|---|
@@ -137,6 +137,10 @@ server = standard-library HTTP bound to 127.0.0.1, `static/index.html` = the pag
 | P4.1 FGN, P4.2 rollout | done | CPU smoke only | same |
 | P4.4 readouts, P6.3 portfolio, P6.4 validator | done | synthetic tests | shock-token input path (Phase 5), LLM narration |
 | P5 events, P6.1–6.2 live pipeline | not started | — | — |
+| D-36 B6 TFT baseline; D-37 long horizons, hybrid, ACI, swing | done | F4 (cloud GPU): p5-hybrid, b6-tft-long; baselines B0/B2 long layouts on CPU | pooled F5-F7 runs (queued, GPU capacity short); swing backtest; F4 test years. Gate pre-registered as D-40 |
+| D-38 dependence values | cache built (`graph dependence`), tests pass | not in any trained model | ModelConfig / loader wiring, `p5_hybrid_dep.yaml`, owner review of `edges_global.yaml` |
+| D-39 co-movement variants A / B | done | F4 training evals only (both hit the 6 h limit) | best checkpoints not scored on identical cells |
+| Run records (workforce audit 2026-12-02) | code hash, content data hash, gate overrides in the registry | from the next run on | git is not installed here: `git_commit` stays "nogit" |
 
 No task has been marked done in `dev_plan/state/`: several acceptance criteria need the owner
 (see `reports/progress_log.md`).

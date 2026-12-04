@@ -1,0 +1,25 @@
+{
+  "run_id": "p4-gen4-F4-s0-smoke@8be8bee62b02",
+  "run_name": "p4-gen4-F4-s0-smoke",
+  "config_hash": "8be8bee62b0279675762dc1f59090a6e169eabbeaa22d60b0d28573c1df5fc02",
+  "git_commit": "nogit",
+  "data_snapshot": "sha256:9cd40b83f0f34e9343ca798b90caa774832c23d677d24cc580e8c34e8bb58e8b",
+  "fold": "F4",
+  "seed": 0,
+  "smoke": true,
+  "status": "finished",
+  "best_val_metric": Infinity,
+  "steps": 3,
+  "minutes": 0.0,
+  "params": 109041,
+  "verdict": "check: no checkpoint passed the collapse check",
+  "best_skill": 0.002282447089510309,
+  "best_xcorr": null,
+  "xcorr_real": null,
+  "best_cov80": null,
+  "reference_metric": 1.0,
+  "flags_seen": [
+    "collapsed"
+  ],
+  "trend_frozen": false
+}

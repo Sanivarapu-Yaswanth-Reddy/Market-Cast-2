@@ -1,0 +1,20 @@
+{
+  "run_id": "B0_L63-F7-test@6bca55259755",
+  "run_name": "B0_L63-F7-test",
+  "config_hash": "6bca55259755b2ca35a93c17c7a4ebd4dcacc6290a3a1ff78520ae1171ca193c",
+  "git_commit": "e0dd26aa3cc741e11c31246c3656595d25389332+dirty",
+  "code_hash": "sha256:612f191020efaecefc738552e2ab2cf68778d10da29d8e2e3006e4daaa0d9d98",
+  "data_snapshot": "content:1a2a1764fb26acc84bb74f8f90c5ec789c45eb40f1dd4ccc149b57b772487cf2",
+  "fold": "F7",
+  "seed": 0,
+  "smoke": false,
+  "overrides": [],
+  "config": {
+    "baseline": "B0",
+    "paths": 256,
+    "every": 5,
+    "split": "test",
+    "phase": "P2",
+    "horizon": 63
+  }
+}

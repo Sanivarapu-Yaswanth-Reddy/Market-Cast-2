@@ -1,0 +1,26 @@
+{
+  "run_id": "p4-gen4-F4-s0@28b90f852348",
+  "run_name": "p4-gen4-F4-s0",
+  "config_hash": "28b90f8523484ca49caed1a6ce9f950380b4656f016ce90da5f787a0fd17bae5",
+  "git_commit": "nogit",
+  "data_snapshot": "sha256:d5902c7eac6c7f49e8ebf85c2103d14e539706cfbcd152b6948daec7d866471c",
+  "fold": "F4",
+  "seed": 0,
+  "smoke": false,
+  "status": "early_stopped",
+  "best_val_metric": 0.8184130140180977,
+  "steps": 10000,
+  "minutes": 202.1,
+  "params": 17178151,
+  "verdict": "learning",
+  "best_skill": 0.18158698598190226,
+  "best_xcorr": 0.4027779024715225,
+  "xcorr_real": 0.2602229975961059,
+  "best_cov80": 0.7675227302437028,
+  "reference_metric": 1.0,
+  "flags_seen": [
+    "collapsed",
+    "trend_frozen"
+  ],
+  "trend_frozen": true
+}

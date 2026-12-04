@@ -1,0 +1,23 @@
+{
+  "run_id": "check-gen3-F4-s0@acd46ca487ad",
+  "run_name": "check-gen3-F4-s0",
+  "config_hash": "acd46ca487ad0f24cb4ad84566a9510906b5d390cc36f0cdf9fc47664cbb9279",
+  "git_commit": "nogit",
+  "data_snapshot": "sha256:9cd40b83f0f34e9343ca798b90caa774832c23d677d24cc580e8c34e8bb58e8b",
+  "fold": "F4",
+  "seed": 0,
+  "smoke": false,
+  "status": "finished",
+  "best_val_metric": 0.8348128785837083,
+  "steps": 2,
+  "minutes": 3.7,
+  "params": 17177891,
+  "verdict": "learning",
+  "best_skill": 0.16518712141629166,
+  "best_xcorr": 0.27608342096209526,
+  "xcorr_real": 0.33382114698460535,
+  "best_cov80": 0.7662077024579048,
+  "reference_metric": 1.0,
+  "flags_seen": [],
+  "trend_frozen": false
+}

@@ -20,5 +20,5 @@ model:
   cond_dim: 128
   grad_checkpoint: false
 train:
-  n_samples: 2
+  n_samples: 4              # was 2; more scenarios per date make the joint terms less noisy (GPU memory was 2.3 of 15 GB)
   max_steps: 40000

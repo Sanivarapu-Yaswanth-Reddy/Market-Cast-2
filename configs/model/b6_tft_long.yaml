@@ -1,0 +1,25 @@
+# B6-long (decision D-37): the B6 Temporal Fusion Transformer (D-36) extended to quarter / half-year / year, the
+# per-stock rival of the hybrid at long horizons. Long horizons are read from the last decoder step plus the
+# long-memory summary (targets/long_horizon.py), each with its own quantile and variance head.
+#   python -m marketcast train --config model/b6_tft_long.yaml --fold F4 --seed 0 --set train.allow_before_g2=true
+#   python -m marketcast eval score --run b6-tft-long-F4-s0 --split val --every 5
+#   python -m marketcast eval score --run b6-tft-long-F4-s0 --split test --every 5 --horizon 252
+name: b6-tft-long
+phase: P2
+arch: tft
+tft:
+  d: 64
+  heads: 4
+  dropout: 0.1
+  long_horizons: [63, 126, 252]
+  long_context: true
+train:
+  max_stocks: 256
+  lr: 1.0e-3
+  warmup_steps: 500
+  max_steps: 20000
+  dates_per_step: 2
+  w_qlike: 1.0
+  eval_dates: 96
+  eval_every: 1000
+  patience: 5

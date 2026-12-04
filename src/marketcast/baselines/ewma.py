@@ -59,3 +59,12 @@ class EwmaRW(Baseline):
         sig = c.sigma[row, cols].astype(np.float64)
         z = self.draw_z(row, cols, n_paths, rng)
         return self._wrap(row, cols, z * sig[None, None, :], self._persist_v(np.log(sig), z.shape, rng))
+
+    def long_forecast(self, row, cols, n_paths, rng, horizons):
+        """D-37: the random walk at h days. The sum of h iid unit-variance t days is close to Gaussian (CLT), so
+        Z_h ~ Gaussian copula with std z_std; variance h x the same daily level the short paths imply
+        (E exp(2v) = sigma^2 exp(2 mu_v + 2 sd_v^2), volatility persistence)."""
+        sig = self.ctx.sigma[row, cols].astype(np.float64)
+        zh = self._gauss_long(row, cols, n_paths, rng, horizons, {h: np.full(len(cols), self.z_std) for h in horizons})
+        day = sig ** 2 * np.exp(2.0 * self.mu_v + 2.0 * self.sd_v ** 2)
+        return zh, {h: h * day for h in horizons}

@@ -110,6 +110,37 @@ class Garch(Baseline):
         v = lnsig + self.mu_v + self.sd_v * rng.standard_normal(lnsig.shape)
         return self._wrap(row, cols, ell, v)
 
+    def long_forecast(self, row, cols, n_paths, rng, horizons):
+        """D-37: GARCH's variance TERM STRUCTURE, the fair long-horizon volatility yardstick (it mean-reverts,
+        EWMA persistence does not): E sigma2_{t+k} = s_bar + phi^(k-1) (sigma2_{t+1} - s_bar), phi = alpha + beta +
+        gamma / 2, s_bar = omega / (1 - phi); var_h = sum over k <= h. Z_h is Gaussian (CLT over h skew-t days)
+        with that std and mean h mu, through the shared copula. Fallback stocks: EWMA persistence."""
+        c = self.ctx
+        sig_hat = c.sigma[row, cols].astype(np.float64)
+        hs = list(horizons)
+        var = {h: h * sig_hat ** 2 for h in hs}
+        mean = {h: np.zeros(len(cols)) for h in hs}
+        for j, k in enumerate(cols):
+            par = self._params(int(k), row)
+            if par is None:
+                continue
+            mu, omega, alpha, gamma, beta, eta, lam = par
+            x = c.ell[: row + 1, k]
+            x = x[np.isfinite(x)][-WINDOW:] * SCALE
+            s1 = gjr_filter(x, mu, omega, alpha, gamma, beta)
+            phi = alpha + beta + 0.5 * gamma
+            sbar = omega / max(1.0 - phi, 1e-6)
+            for h in hs:
+                kk = np.arange(h)
+                var[h][j] = float((sbar + phi ** kk * (s1 - sbar)).sum()) / SCALE ** 2
+                mean[h][j] = h * mu / SCALE
+        scale = {h: np.sqrt(var[h]) / (sig_hat * np.sqrt(h)) for h in hs}
+        mz = {h: mean[h] / (sig_hat * np.sqrt(h)) for h in hs}
+        zh = self._gauss_long(row, cols, n_paths, rng, hs, scale, mz)
+        # QLIKE scores Garman-Klass range variance: apply the same training-date offset the daily v uses
+        off = np.exp(2.0 * self.mu_v + 2.0 * self.sd_v ** 2)
+        return zh, {h: var[h] * off for h in hs}
+
     def stability(self) -> dict:
         """Acceptance (06 P2.5): alpha + beta < 1 for >= 98% of fits."""
         return {"fits": self.n_fit, "rejected": self.n_bad, "accepted_share": 1.0 - self.n_bad / max(self.n_fit, 1)}

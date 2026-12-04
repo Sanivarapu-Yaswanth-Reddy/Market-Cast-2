@@ -1,0 +1,20 @@
+{
+  "run_id": "B2_L252-F4-val@b2d91c987cb4",
+  "run_name": "B2_L252-F4-val",
+  "config_hash": "b2d91c987cb4382f27f61282d586718d5f3d45dd2de88cf2a8478c5aa7925b62",
+  "git_commit": "nogit",
+  "code_hash": "sha256:3b224afcb2c5cd19e51945114511f0edb7cc7d2459df3ea50e121a7be4d54965",
+  "data_snapshot": "content:1a2a1764fb26acc84bb74f8f90c5ec789c45eb40f1dd4ccc149b57b772487cf2",
+  "fold": "F4",
+  "seed": 0,
+  "smoke": false,
+  "overrides": [],
+  "config": {
+    "baseline": "B2",
+    "paths": 256,
+    "every": 5,
+    "split": "val",
+    "phase": "P2",
+    "horizon": 252
+  }
+}

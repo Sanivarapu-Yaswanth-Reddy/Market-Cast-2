@@ -59,7 +59,29 @@ _preload_torch_on_windows()
 
 # Project root = the "Market Cast" folder (src/marketcast/__init__.py -> parents[2]).
 ROOT = Path(__file__).resolve().parents[2]
-DATA = ROOT / "data"
+
+
+def _resolve_data_root() -> Path:
+    """Where data/ lives. The code and the data are deliberately separable: data never goes into git, and on a
+    cloud GPU machine it sits on a separate disk.
+
+    Order: (1) environment variable MARKETCAST_DATA; (2) <project>/data if it holds anything; (3) a sibling folder
+    <project>/../data if it holds the pipeline's tables (the owner moved data there on 2026-11-20 to keep it out
+    of the repository); (4) <project>/data, empty, so builders can create it.
+    """
+    env = os.environ.get("MARKETCAST_DATA")
+    if env:
+        return Path(env).expanduser().resolve()
+    inside = ROOT / "data"
+    if inside.is_dir() and any(inside.iterdir()):
+        return inside
+    sibling = ROOT.parent / "data"
+    if (sibling / "targets" / "meta.json").exists() or (sibling / "processed").is_dir():
+        return sibling
+    return inside
+
+
+DATA = _resolve_data_root()
 RAW = DATA / "raw"
 PROCESSED = DATA / "processed"
 PIT = DATA / "pit"

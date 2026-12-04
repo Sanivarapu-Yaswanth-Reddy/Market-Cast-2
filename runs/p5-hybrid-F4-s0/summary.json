@@ -1,0 +1,26 @@
+{
+  "run_id": "p5-hybrid-F4-s0@3d4d1efbadc6",
+  "run_name": "p5-hybrid-F4-s0",
+  "config_hash": "3d4d1efbadc6683875ff37413f703d061735a4f754866e9aa87612f161809c8f",
+  "git_commit": "nogit",
+  "data_snapshot": "sha256:f56edb9083652a4fe48cdad5702d0ee8ea3216eb106b7d14bdbe2a162fad0260",
+  "fold": "F4",
+  "seed": 0,
+  "smoke": false,
+  "status": "early_stopped",
+  "best_val_metric": 0.9284035453975127,
+  "steps": 6000,
+  "minutes": 210.9,
+  "params": 17349803,
+  "verdict": "learning",
+  "best_skill": 0.07159645460248731,
+  "best_xcorr": 0.3848660689019063,
+  "xcorr_real": 0.26022299612056576,
+  "best_cov80": 0.7790695807586113,
+  "reference_metric": 1.0,
+  "flags_seen": [
+    "overfitting",
+    "trend_frozen"
+  ],
+  "trend_frozen": true
+}

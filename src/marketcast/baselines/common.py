@@ -35,10 +35,11 @@ class Ctx:
     heldout: np.ndarray     # [K]
 
     @classmethod
-    def open(cls, fold: str, allow_vault: bool = False) -> "Ctx":
+    def open(cls, fold: str, allow_vault: bool = False, horizon: int | None = None) -> "Ctx":
+        """horizon picks the fold layout / purge of the scored split (D-37; None = the usual 20-session layout)."""
         p = ModelPanel()
         f32 = lambda n: np.asarray(p[n], dtype=np.float32)        # noqa: E731
-        return cls(fold, p, split_rows(fold, p.dates, allow_vault=allow_vault), f32("z"), f32("ell"), f32("v"), f32("sigma"),
+        return cls(fold, p, split_rows(fold, p.dates, allow_vault=allow_vault, horizon=horizon), f32("z"), f32("ell"), f32("v"), f32("sigma"),
                    np.asarray(p["target_mask"]), np.asarray(p["member500"]), p.heldout)
 
     @property
@@ -103,6 +104,24 @@ class Baseline:
 
     def forecast(self, row: int, n_paths: int, rng: np.random.Generator) -> Forecast:
         raise NotImplementedError
+
+    def long_forecast(self, row: int, cols: np.ndarray, n_paths: int, rng: np.random.Generator, horizons) -> tuple[dict, dict]:
+        """D-37 long-horizon marginals (zh {h: [M, N]}, var_h {h: [N]}) for h > 20. Default: none."""
+        return {}, {}
+
+    def _gauss_long(self, row: int, cols: np.ndarray, n_paths: int, rng: np.random.Generator, horizons, scale: np.ndarray,
+                    mean: np.ndarray | None = None) -> dict:
+        """Z_h ~ Gaussian copula (B0's shrunk EWMA correlation of past z) with per-stock std `scale[h]` (and mean):
+        the CLT limit of an h-day sum of the baseline's daily draws."""
+        from marketcast.baselines.ewma import CORR_WINDOW
+
+        c = self.ctx
+        lmat = chol(shrunk_corr(c.z[max(0, row - CORR_WINDOW + 1): row + 1][:, cols]))
+        out = {}
+        for h in horizons:
+            g = rng.standard_normal((n_paths, len(cols))) @ lmat.T
+            out[h] = g * scale[h][None, :] + (0.0 if mean is None else mean[h][None, :])
+        return out
 
     # helpers shared by the path baselines
     def _wrap(self, row: int, cols: np.ndarray, ell: np.ndarray, v: np.ndarray) -> Forecast:

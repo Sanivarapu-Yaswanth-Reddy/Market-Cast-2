@@ -43,6 +43,7 @@ log = get_logger("graph.fabric")
 GRAPH = DATA / "graph"
 CORR_WINDOW, CORR_MIN_OBS, TOP_K, MAX_REPLACE = 120, 80, 10, 3
 EDGE_TYPES = ["up0", "up1", "up2", "up3", "down3", "down2", "down1", "down0", "corr", "glob"]
+N_EDGE_FEAT = 9               # D-38: edge-feature width with Fabric(edge_features=True); column 0 = the old scalar feature
 
 
 # --------------------------------------------------------------------------- static tree
@@ -185,13 +186,15 @@ class DateGraph:
     node_type: np.ndarray                           # [n_nodes] 0 stock,1 industry,2 sector,3 macro,4 market,5 global
     edges: dict[str, tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]] = field(default_factory=dict)
     # edges[type] = (src [E], dst [E], log_w [E], feat [E])   feat = shrunk correlation for `corr`, else 0
+    # with Fabric(edge_features=True) feat is float32 [E, N_EDGE_FEAT]: column 0 = the scalar above, then the
+    # dependence values of graph/dependence.py (TREE_FEATS / PEER_FEATS / GLOB_FEATS there)
     child_weight: dict[str, np.ndarray] = field(default_factory=dict)   # per up-level: weight of each child in its parent
 
 
 class Fabric:
     """Loads the caches once and assembles the graph of any decision date in ~1 ms."""
 
-    def __init__(self, panel, use: tuple[str, ...] = ("tree", "corr", "glob")):
+    def __init__(self, panel, use: tuple[str, ...] = ("tree", "corr", "glob"), edge_features: bool = False):
         self.panel = panel
         self.use = set(use)                                    # ablation switch (P3.5): subset of {tree, corr, glob}
         self.tree = load_tree()
@@ -214,6 +217,14 @@ class Fabric:
             log.warning("edges_global.yaml entries ignored (unknown node or sector): %s", unknown)
         self.glob_pairs = np.asarray(pairs, dtype=np.int64).reshape(-1, 2)
         self.med_turn = panel["med_turn60"]
+        # D-38 dependence values as edge features (default off: edges keep their scalar feat [E])
+        self.edge_features = bool(edge_features)
+        self.n_edge_feat = N_EDGE_FEAT if self.edge_features else 1
+        self.dep = None
+        if self.edge_features:
+            from marketcast.graph.dependence import load_dependence
+
+            self.dep = load_dependence(panel, self.corr)
 
     def assemble(self, row: int, cols: np.ndarray, include_heldout_edges: bool = False) -> DateGraph:
         """Graph for decision date `row` over stock columns `cols` (indices into panel.keys, in batch order)."""
@@ -249,21 +260,26 @@ class Fabric:
                 else:
                     g.edges[f"up{lvl}"] = (src, dst, lw(sh), zero(len(src)))
                 g.edges[f"down{lvl}"] = (dst, src, lw(sh), zero(len(src)))       # parent -> child, prior = child's share
+        peer_rows = None                                        # D-38: dependence rows of the kept corr edges
         if "corr" in self.use and self.corr is not None and n:
             c = self.corr
             m = int(np.searchsorted(c["month_rows"], row, side="right")) - 1
             if m >= 0:
                 pos = np.full(len(self.panel.keys), -1, dtype=np.int64)
                 pos[cols] = np.arange(n)
-                srcs, dsts, rhos = [], [], []
+                srcs, dsts, rhos, prows = [], [], [], []
                 for name in ("in", "ho") if include_heldout_edges else ("in",):
                     a, b = c[f"ptr_{name}"][m], c[f"ptr_{name}"][m + 1]
                     srcs.append(pos[c[f"src_{name}"][a:b]])
                     dsts.append(pos[c[f"dst_{name}"][a:b]])
                     rhos.append(c[f"rho_{name}"][a:b])
+                    if self.dep is not None:
+                        prows.append(self.dep[f"peer_{name}"][a:b])
                 src, dst, rho = np.concatenate(srcs), np.concatenate(dsts), np.concatenate(rhos)
                 ok = (src >= 0) & (dst >= 0)
                 src, dst, rho = src[ok], dst[ok], rho[ok]
+                if prows:
+                    peer_rows = np.concatenate(prows)[ok]
                 peer_tot = np.bincount(dst, weights=w[src], minlength=n)
                 g.edges["corr"] = (src, dst, lw(w[src] / np.maximum(peer_tot[dst], 1e-8)), rho.astype(np.float32))
         if "glob" in self.use and len(self.glob_pairs):
@@ -272,7 +288,44 @@ class Fabric:
             if et not in g.edges:
                 e = np.zeros(0, dtype=np.int64)
                 g.edges[et] = (e, e, zero(0), zero(0))
+        if self.dep is not None:
+            self._attach_features(g, row, cols, peer_rows)
         return g
+
+    def _attach_features(self, g: DateGraph, row: int, cols: np.ndarray, peer_rows: np.ndarray | None) -> None:
+        """D-38: replace every edge's scalar feat [E] by [E, N_EDGE_FEAT] (column 0 = the scalar). Values come from the
+        latest monthly refresh at or before `row` (same rule as corr edges), so nothing after the decision date is used."""
+        from marketcast.graph.dependence import glob_features, peer_features, tree_features
+
+        dep = self.dep
+        m = int(np.searchsorted(dep["month_rows"], row, side="right")) - 1
+        o = g.offsets
+        blocks = [("stock_tree", 0), ("ind_tree", o["industry"]), ("sec_tree", o["sector"]), ("mac_tree", o["macro"])]
+
+        def widen(et: str) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+            src, dst, lw, ft = g.edges[et]
+            f = np.zeros((len(src), N_EDGE_FEAT), dtype=np.float32)
+            f[:, 0] = ft
+            return src, dst, lw, f
+
+        for lvl, (name, off) in enumerate(blocks):
+            for et, child_end in ((f"up{lvl}", 0), (f"down{lvl}", 1)):
+                src, dst, lw, f = widen(et)
+                child = (src, dst)[child_end]
+                sel = (child >= off) & (child < (o["market"] if lvl == 3 else g.n_nodes))   # up3: global -> market rows stay 0
+                if m >= 0 and sel.any():
+                    idx = child[sel] - off
+                    stats = dep[name][m][cols[idx]] if lvl == 0 else dep[name][m][idx]
+                    f[sel, 1:] = tree_features(stats)
+                g.edges[et] = (src, dst, lw, f)
+        src, dst, lw, f = widen("corr")
+        if m >= 0 and peer_rows is not None and len(src):
+            f[:, 1:] = peer_features(peer_rows)
+        g.edges["corr"] = (src, dst, lw, f)
+        src, dst, lw, f = widen("glob")
+        if m >= 0 and len(src):
+            f[:, 1:] = glob_features(dep["glob_sec"][m][src - o["global"], dst - o["sector"]])
+        g.edges["glob"] = (src, dst, lw, f)
 
 
 def main() -> int:

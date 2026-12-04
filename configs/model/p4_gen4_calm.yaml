@@ -1,0 +1,41 @@
+# Co-movement ablation, step 5, variant A (D-39): p4_gen4 with the return scale, common share, factor loadings, tail
+# weight and variance read from a ZERO-NOISE processor pass (model.scale_source: calm). Same init, seed, data,
+# losses and steps as p4_gen4, so the only difference is where the scales come from.
+#   python -m marketcast train --config model/p4_gen4_calm.yaml --fold F4 --seed 0
+#
+# Why: the flat run (no sector web) drifted to the same excess co-movement (0.31 -> 0.49 vs realised 0.26), so the
+# web is not the cause. The shared 16-dimensional draw modulates every node state through CondLN, so in each scenario
+# every stock's scale, common share and loadings move together, a common move the model's common-share knob (rho)
+# does not control. Here the draw reaches z only through the explicit factor term sqrt(rho) f and the correction g.
+name: p4-gen4-calm
+phase: P4
+model:
+  mode: gen
+  head_style: scale
+  fat_tails: true
+  scale_source: calm
+  d: 256
+  d_e: 128
+  enc_layers: 4
+  enc_heads: 4
+  enc_ff: 512
+  proc_layers: 8
+  proc_heads: 8
+  proc_ff: 1024
+  dropout: 0.1
+  noise_dim: 16
+  cond_dim: 128
+  grad_checkpoint: false
+train:
+  init_from: runs/p4-gen3-F4-s0/ckpt_best.pt
+  lr: 1.0e-4
+  warmup_steps: 300
+  scalar_lr_mult: 10.0
+  n_samples: 4
+  max_steps: 30000
+  w_qlike: 1.0
+  w_basket: 1.0
+  eval_dates: 96
+  eval_samples: 16
+  metric_parts: [crps_z, crps_v, crps_rel, energy, crps_basket, crps_mkt, qlike_h1, qlike_h5, qlike_h20]
+  metric_weights: {qlike_h1: 0.5, qlike_h5: 0.5, qlike_h20: 0.5}

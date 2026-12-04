@@ -1,0 +1,37 @@
+# Co-movement ablation, step 5, variant B (D-39): variant A (p4_gen4_calm.yaml) + the free-form correction g reads the
+# calm state and no noise embedding (model.g_shared: false). The scenario draw then reaches a stock's return ONLY through
+# the explicit factor term sqrt(rho) f; the rest is the stock's own noise. Same init, seed, data, losses and steps.
+#   python -m marketcast train --config model/p4_gen4_calmg.yaml --fold F4 --seed 0
+name: p4-gen4-calmg
+phase: P4
+model:
+  mode: gen
+  head_style: scale
+  fat_tails: true
+  scale_source: calm
+  g_shared: false
+  d: 256
+  d_e: 128
+  enc_layers: 4
+  enc_heads: 4
+  enc_ff: 512
+  proc_layers: 8
+  proc_heads: 8
+  proc_ff: 1024
+  dropout: 0.1
+  noise_dim: 16
+  cond_dim: 128
+  grad_checkpoint: false
+train:
+  init_from: runs/p4-gen3-F4-s0/ckpt_best.pt
+  lr: 1.0e-4
+  warmup_steps: 300
+  scalar_lr_mult: 10.0
+  n_samples: 4
+  max_steps: 30000
+  w_qlike: 1.0
+  w_basket: 1.0
+  eval_dates: 96
+  eval_samples: 16
+  metric_parts: [crps_z, crps_v, crps_rel, energy, crps_basket, crps_mkt, qlike_h1, qlike_h5, qlike_h20]
+  metric_weights: {qlike_h1: 0.5, qlike_h5: 0.5, qlike_h20: 0.5}

@@ -1,0 +1,20 @@
+{
+  "run_id": "B0_L63-F5-val@d3dff2347685",
+  "run_name": "B0_L63-F5-val",
+  "config_hash": "d3dff234768594487dc8f005f429074b9c5f79d0c218726c201c6e1dcb4d9508",
+  "git_commit": "e0dd26aa3cc741e11c31246c3656595d25389332+dirty",
+  "code_hash": "sha256:b40fc0adb62f509a725b01fe0c68d779f179aefdefce421a7ade6ce988d148c7",
+  "data_snapshot": "content:1a2a1764fb26acc84bb74f8f90c5ec789c45eb40f1dd4ccc149b57b772487cf2",
+  "fold": "F5",
+  "seed": 0,
+  "smoke": false,
+  "overrides": [],
+  "config": {
+    "baseline": "B0",
+    "paths": 256,
+    "every": 5,
+    "split": "val",
+    "phase": "P2",
+    "horizon": 63
+  }
+}

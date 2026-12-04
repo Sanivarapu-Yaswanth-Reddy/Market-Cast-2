@@ -1,0 +1,18 @@
+{
+  "run_id": "B0-F5-val@c4de79dedfad",
+  "run_name": "B0-F5-val",
+  "config_hash": "c4de79dedfadd086998445db75263a1a2843c8bbff510d960c2b9dad8526ee4e",
+  "git_commit": "nogit",
+  "data_snapshot": "sha256:6ac666b9389e0307561594e7b47381054403a12368558edbcc70ceef3b3a367f",
+  "fold": "F5",
+  "seed": 0,
+  "smoke": false,
+  "config": {
+    "baseline": "B0",
+    "paths": 256,
+    "every": 5,
+    "split": "val",
+    "phase": "P2",
+    "horizon": null
+  }
+}

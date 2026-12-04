@@ -17,24 +17,35 @@ import time
 from pathlib import Path
 
 from marketcast import ROOT
-from marketcast.util import _json_default, config_hash, git_commit, write_json
+from marketcast.util import _json_default, code_hash, config_hash, git_commit, write_json
 
 RUNS = ROOT / "runs"
 
 
+def gate_overrides(cfg: dict) -> list[str]:
+    """Gate overrides switched on for this run (train.allow_* = true, e.g. allow_before_g2). The workforce rules
+    say an override is always recorded in the run registry, never silent (audit A5), so it goes into every
+    registry line, not only into config.json."""
+    return sorted(k for k, v in ((cfg or {}).get("train") or {}).items() if k.startswith("allow_") and v is True)
+
+
 def count_runs(include_smoke: bool = False) -> int:
-    """Number of distinct logged runs (the multiple-testing N)."""
-    p = RUNS / "registry.jsonl"
-    if not p.exists():
-        return 0
+    """Number of distinct logged runs (the multiple-testing N), on this PC and in the cloud.
+
+    The cloud jobs keep their own registry, fetched as runs/registry_cloud.jsonl (scripts/cloud_vertex.ps1); a run
+    resumed in both places has the same run_id and is counted once."""
     seen = set()
-    for line in p.read_text(encoding="utf-8").splitlines():
-        try:
-            r = json.loads(line)
-        except json.JSONDecodeError:
+    for name in ("registry.jsonl", "registry_cloud.jsonl"):
+        p = RUNS / name
+        if not p.exists():
             continue
-        if include_smoke or not r.get("smoke"):
-            seen.add(r.get("run_id"))
+        for line in p.read_text(encoding="utf-8").splitlines():
+            try:
+                r = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if include_smoke or not r.get("smoke"):
+                seen.add(r.get("run_id"))
     return len(seen)
 
 
@@ -43,7 +54,8 @@ class RunLogger:
         self.dir = RUNS / run_name
         self.dir.mkdir(parents=True, exist_ok=True)
         self.meta = {"run_id": f"{run_name}@{config_hash(cfg)[:12]}", "run_name": run_name, "config_hash": config_hash(cfg),
-                     "git_commit": git_commit(), "data_snapshot": data_hash, "fold": fold, "seed": seed, "smoke": smoke}
+                     "git_commit": git_commit(), "code_hash": code_hash(), "data_snapshot": data_hash, "fold": fold,
+                     "seed": seed, "smoke": smoke, "overrides": gate_overrides(cfg)}
         write_json({**self.meta, "config": cfg}, self.dir / "config.json")
         self._metrics = self.dir / "metrics.jsonl"
         self._registry("resumed" if resume else "started")

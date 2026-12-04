@@ -56,3 +56,39 @@ class HistSim(Baseline):
         ell = zp[src] * sig[None, None, :]
         v = dv[src] + np.log(sig)[None, None, :]
         return self._wrap(row, cols, ell, v)
+
+    def long_forecast(self, row, cols, n_paths, rng, horizons):
+        """D-37: the same stationary bootstrap continued for max(h) sessions (whole past cross-sections, so the
+        joint structure of real days is kept), summed in chunks of scenarios to bound memory."""
+        c = self.ctx
+        n = len(cols)
+        hs = sorted(horizons)
+        hmax = hs[-1]
+        lo = max(1, row - POOL + 1)
+        pool = np.arange(lo, row + 1)
+        zp = c.z[pool][:, cols].astype(np.float64)
+        sec = self.sector[cols]
+        onehot = np.zeros((n, self.n_sec))
+        onehot[np.arange(n), sec] = 1.0
+        ok = np.isfinite(zp)
+        sec_mean = (np.where(ok, zp, 0.0) @ onehot) / np.maximum(ok.astype(float) @ onehot, 1.0)
+        zp = np.where(ok, zp, sec_mean[:, sec])
+        dv = c.v[pool][:, cols] - np.log(c.sigma[pool - 1][:, cols])
+        dv = np.where(np.isfinite(dv), dv, self.mu_v)
+        sig = c.sigma[row, cols].astype(np.float64)
+        zh = {h: np.empty((n_paths, n)) for h in hs}
+        vs = {h: np.zeros(n) for h in hs}
+        for a in range(0, n_paths, 32):
+            m = min(32, n_paths - a)
+            cur = rng.integers(0, len(pool), m)
+            acc, accv = np.zeros((m, n)), np.zeros((m, n))
+            for k in range(1, hmax + 1):
+                if k > 1:
+                    jump = rng.random(m) < 1.0 / MEAN_BLOCK
+                    cur = np.where(jump, rng.integers(0, len(pool), m), np.where(cur + 1 < len(pool), cur + 1, 0))
+                acc += zp[cur]
+                accv += np.exp(2.0 * dv[cur])
+                if k in zh:
+                    zh[k][a: a + m] = acc / np.sqrt(k)
+                    vs[k] += accv.sum(0)
+        return zh, {h: vs[h] / n_paths * sig ** 2 for h in hs}

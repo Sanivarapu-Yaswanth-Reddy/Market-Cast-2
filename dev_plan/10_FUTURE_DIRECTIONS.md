@@ -8,6 +8,11 @@ the final gate. An idea is kept only if it beats the current model on identical 
 
 ## A. Price forecasts (ranges, not single numbers)
 
+**[built, 2026-11-29, D-37]** month / quarter / half-year / year horizons (20 / 63 / 126 / 252 sessions) through the
+hybrid's direct heads (`model/horizon_heads.py`), with confidence tiers: month and quarter are the validated
+primary tier; half-year and year are an outlook, always labelled low confidence. Sector swing-trend calls with
+numeric evidence: `readout/swing.py`. Still to do here: the price fan itself (`readout/price.py`, dashboard card).
+
 * The scenario model (Phase 4) already simulates return paths per stock. Convert them to price paths:
   `price_{t+k} = close_t * exp(sum of simulated log returns to t+k)`, then report quantiles
   (median, 10-90 %, 5 % tail) for 1, 5 and 20 sessions ahead.
@@ -32,6 +37,12 @@ Each is a candidate feature set, added one at a time and tested by ablation (wit
 | FII / DII daily flows | foreign and domestic money pressure | NSE publication (evening) -> next date | FLOWS global node (extend) |
 | Put-call ratio, option skew, India VIX term structure | how fearful traders are | end-of-day F&O files | stock / VIX_IN nodes |
 | Bulk / block deals, promoter pledges, insider trades | informed selling or buying | exchange disclosure time | stock node |
+
+Forward-looking **demand** sources for the swing-trend evidence (owner, 2026-11-29: "what the public might demand
+in the future"). None is on disk; ask the owner before any download. Each needs a point-in-time `available_at`:
+GST collections (monthly press release date), SIAM / FADA auto sales (release date), Grid-India power demand
+(daily report, next day), Union Budget sector allocations (budget day), search interest (collection date + 1),
+news sentiment (publication time), RBI sectoral credit deployment (release date, about 30 days after month end).
 
 Notes
 * Sentiment models (text -> score) must be frozen or trained only on text published before each fold's

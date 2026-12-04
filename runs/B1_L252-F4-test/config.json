@@ -1,0 +1,18 @@
+{
+  "run_id": "B1_L252-F4-test@48f061ce67e4",
+  "run_name": "B1_L252-F4-test",
+  "config_hash": "48f061ce67e4a421713445b31150b785e92497fa74a1aced3498187a134e853b",
+  "git_commit": "nogit",
+  "data_snapshot": "sha256:6ac666b9389e0307561594e7b47381054403a12368558edbcc70ceef3b3a367f",
+  "fold": "F4",
+  "seed": 0,
+  "smoke": false,
+  "config": {
+    "baseline": "B1",
+    "paths": 64,
+    "every": 60,
+    "split": "test",
+    "phase": "P2",
+    "horizon": 252
+  }
+}

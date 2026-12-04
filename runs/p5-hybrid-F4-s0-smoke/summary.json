@@ -1,0 +1,23 @@
+{
+  "run_id": "p5-hybrid-F4-s0-smoke@498b83b2407f",
+  "run_name": "p5-hybrid-F4-s0-smoke",
+  "config_hash": "498b83b2407f429d71ca41304ba9853873249403665827722d3f4844f6f9b2a9",
+  "git_commit": "nogit",
+  "data_snapshot": "sha256:9cd40b83f0f34e9343ca798b90caa774832c23d677d24cc580e8c34e8bb58e8b",
+  "fold": "F4",
+  "seed": 0,
+  "smoke": true,
+  "status": "finished",
+  "best_val_metric": 0.9744719337504496,
+  "steps": 3,
+  "minutes": 0.0,
+  "params": 116277,
+  "verdict": "learning",
+  "best_skill": 0.025528066249550396,
+  "best_xcorr": 0.3040942619569713,
+  "xcorr_real": 0.2235465906971324,
+  "best_cov80": 0.84375,
+  "reference_metric": 1.0,
+  "flags_seen": [],
+  "trend_frozen": false
+}

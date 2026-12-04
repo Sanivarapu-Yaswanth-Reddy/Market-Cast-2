@@ -1,0 +1,25 @@
+# B6: Temporal Fusion Transformer benchmark (decision D-36, model/tft.py, train/tft_loop.py).
+#   python -m marketcast train --config model/b6_tft.yaml --fold F4 --seed 0
+#   python -m marketcast eval score --run b6-tft-F4-s0 --split val --every 5
+#   python -m marketcast eval compare --models b6-tft-F4-s0 --vs B5,p4-gen4-F4-s0 --fold F4 --split val
+#
+# A per-stock model (no graph): same outputs as LightGBM (B5): 11 quantiles of Z_h for h = 1, 5, 20 and the
+# variance level, trained with multi-quantile (pinball) loss + QLIKE. Untrained = Gaussian EWMA at the
+# training-date variance level, which is also its yardstick.
+name: b6-tft
+phase: P2
+arch: tft
+tft:
+  d: 64                   # hidden size (paper default range 32-160); ~1 M parameters with 80 past variables
+  heads: 4
+  dropout: 0.1
+train:
+  max_stocks: 256         # stocks per training date (random subset, fixed per date): per-stock model, no graph to keep whole
+  lr: 1.0e-3              # TFT papers use 1e-3 with Adam; warm-up + cosine as everywhere
+  warmup_steps: 500
+  max_steps: 20000
+  dates_per_step: 2
+  w_qlike: 1.0
+  eval_dates: 96
+  eval_every: 1000
+  patience: 5

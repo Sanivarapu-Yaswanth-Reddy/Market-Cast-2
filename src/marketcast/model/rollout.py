@@ -122,18 +122,26 @@ def advance(st: RolloutState, z_hat: torch.Tensor, v_hat: torch.Tensor) -> tuple
     return new, ell, sigma_prev, carry
 
 
-def rollout(model, b, eps: torch.Tensor, norm_median: torch.Tensor, norm_scale: torch.Tensor, clip: float = 8.0) -> dict:
+def rollout(model, b, eps: torch.Tensor, norm_median: torch.Tensor, norm_scale: torch.Tensor, clip: float = 8.0,
+            node_eps: torch.Tensor | None = None, generator: torch.Generator | None = None) -> dict:
     """Roll the generative model forward. eps [H, S, noise_dim]; norm_* are the stock normaliser vectors [F_s].
+
+    node_eps [H, S, N_total, k]: per-node noise for every step (D-28). Pass the same eps AND node_eps to two calls
+    to get paired scenarios (shock mode); if omitted it is drawn from `generator`.
 
     Returns {"ell": [S, H, N] log returns, "v": [S, H, N] log vols, "mkt_z": [S, H], "z": [S, H, N] model-space
     scaled returns, "extreme_share": share of scenario-stocks whose |cumulative return| ever exceeds 60%}.
-    Step 1 reuses the batch exactly as the single-step model sees it, so a 1-step rollout equals forward().
+    Step 1 reuses the batch exactly as the single-step model sees it, so a 1-step rollout equals forward() given
+    the same eps[0] and node_eps[0].
     """
     if model.cfg.mode != "gen":
         raise ValueError("rollout needs the generative model (mode='gen')")
     h_steps, s = eps.shape[0], eps.shape[1]
     if h_steps > b.f_fut.shape[0]:
         raise ValueError(f"rollout of {h_steps} steps but only {b.f_fut.shape[0]} future forcing rows in the batch")
+    if node_eps is None and getattr(model.cfg, "node_noise_dim", 0):
+        node_eps = torch.randn(h_steps, s, b.node_type.numel(), model.cfg.node_noise_dim, device=eps.device, generator=generator)
+    nn_k = (lambda k: node_eps[k - 1]) if node_eps is not None else (lambda k: None)      # noqa: E731
     st = RolloutState.from_batch(b, s)
     x = b.x_s.unsqueeze(0).expand(s, -1, -1, -1)                         # [S, N, T, F] normalised window
     mask, f_hist = b.mask_s, b.f_hist
@@ -143,9 +151,9 @@ def rollout(model, b, eps: torch.Tensor, norm_median: torch.Tensor, norm_scale: 
     for k in range(1, h_steps + 1):
         if k == 1:
             h0 = model.encode(b)
-            out = model.simulate(h0, b, eps[0], step=1)
+            out = model.simulate(h0, b, eps[0], step=1, node_noise=nn_k(1))
         else:
-            out = model.simulate(model.encode(cur), cur, eps[k - 1], step=k, ln_sigma=torch.log(st.sigma))
+            out = model.simulate(model.encode(cur), cur, eps[k - 1], step=k, ln_sigma=torch.log(st.sigma), node_noise=nn_k(k))
         st, ell, sigma_prev, carry = advance(st, out["z"], out["v"])
         ells.append(ell)
         vs.append(out["v"].float())

@@ -33,6 +33,10 @@ MarketCast is a probabilistic scenario engine for Indian equities. Every evening
 11. `scenario_tags_seed.csv`: dated historical episodes for evaluation slices (needs review)
 12. `heldout_named_20.csv`: the 20 companies never used in training (chosen 2026-11-16)
 13. `09_ENVIRONMENT_SETUP.md`: libraries, conda env files, RTX 50-series install, reference repos, `CHECK_ENV.bat`
+14. `10_FUTURE_DIRECTIONS.md`: owner ideas kept for later tuning
+15. **`11_MARKETCAST_Q_BUILD_SPEC.md`: the next version (63/84/126-session forecasts fed daily), tasks Q1-Q10 and gate GQ in `plan.yaml`, owner decisions OD-1..OD-6.** Its reasoning and literature: `reports/Multi month market forecasting models.md`; source notes in `research_notes/Multi month market forecasting models/`
+
+Note (2026-12-03): git is installed at `C:\Program Files\Git\cmd\git.exe` but is not on PATH; call it by full path, or add it to PATH. Run records find it on their own (`util.git_commit`).
 
 ## 4. Non-negotiable rules
 

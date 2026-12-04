@@ -1,0 +1,23 @@
+{
+  "run_id": "b6-tft-F4-s0-smoke@7227af930869",
+  "run_name": "b6-tft-F4-s0-smoke",
+  "config_hash": "7227af930869a4bc3953e8302197d94ecb538b8d374666ad2cbaeb976c8f763b",
+  "git_commit": "nogit",
+  "data_snapshot": "sha256:6a6d165fdb50694f18498c1af10a0d58f2b0245b4f536a422c96cf722d64a028",
+  "fold": "F4",
+  "seed": 0,
+  "smoke": true,
+  "status": "finished",
+  "best_val_metric": 0.9836482465140218,
+  "steps": 3,
+  "minutes": 0.0,
+  "params": 308476,
+  "verdict": "learning",
+  "best_skill": 0.01635175348597817,
+  "best_xcorr": null,
+  "xcorr_real": null,
+  "best_cov80": null,
+  "reference_metric": 1.0,
+  "flags_seen": [],
+  "trend_frozen": false
+}

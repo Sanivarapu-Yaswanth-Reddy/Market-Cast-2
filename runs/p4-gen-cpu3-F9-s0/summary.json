@@ -1,0 +1,15 @@
+{
+  "run_id": "p4-gen-cpu3-F9-s0@b96d3e53633c",
+  "run_name": "p4-gen-cpu3-F9-s0",
+  "config_hash": "b96d3e53633c060b8d23756d57026df795aff4f2756ae1000263c897dbb09e3b",
+  "git_commit": "nogit",
+  "data_snapshot": "sha256:f9cdd646d64d0e27c268a90c54ff857ec2752f5f85717b92ab21f6c1840050c5",
+  "fold": "F9",
+  "seed": 0,
+  "smoke": false,
+  "status": "finished",
+  "best_val_metric": 1.1809555838505428,
+  "steps": 400,
+  "minutes": 36.6,
+  "params": 1025848
+}

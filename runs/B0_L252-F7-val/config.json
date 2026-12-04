@@ -1,0 +1,20 @@
+{
+  "run_id": "B0_L252-F7-val@a1c2e89402d3",
+  "run_name": "B0_L252-F7-val",
+  "config_hash": "a1c2e89402d3dca3c5d56b141a29ceebb7cd3dcf583f9b10cdfc5ef725e05515",
+  "git_commit": "e0dd26aa3cc741e11c31246c3656595d25389332+dirty",
+  "code_hash": "sha256:bbde4604aac7134b58c2e2e9ec0e562bf41b521152fe29e9e695828c49b9fcb2",
+  "data_snapshot": "content:1a2a1764fb26acc84bb74f8f90c5ec789c45eb40f1dd4ccc149b57b772487cf2",
+  "fold": "F7",
+  "seed": 0,
+  "smoke": false,
+  "overrides": [],
+  "config": {
+    "baseline": "B0",
+    "paths": 256,
+    "every": 5,
+    "split": "val",
+    "phase": "P2",
+    "horizon": 252
+  }
+}

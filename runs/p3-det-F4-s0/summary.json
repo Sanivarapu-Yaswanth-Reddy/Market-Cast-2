@@ -1,0 +1,15 @@
+{
+  "run_id": "p3-det-F4-s0@95c6285687af",
+  "run_name": "p3-det-F4-s0",
+  "config_hash": "95c6285687af59d9041b0b1b49f9022e745aba19cbe8c09a3cca6ce13403882c",
+  "git_commit": "nogit",
+  "data_snapshot": "sha256:3b13c5c7cb6982c35fdcd90ae5cb8b951c6119fb5bea4df7e6eeff1699fb2809",
+  "fold": "F4",
+  "seed": 0,
+  "smoke": false,
+  "status": "early_stopped",
+  "best_val_metric": 0.24846804685269794,
+  "steps": 11000,
+  "minutes": 167.0,
+  "params": 16875409
+}

@@ -61,7 +61,10 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("folds", help="P2.2 folds and held-out list").add_subparsers(dest="cmd", required=True).add_parser("make")
     sub.add_parser("targets", help="P2.1 returns, masks, targets").add_subparsers(dest="cmd", required=True).add_parser("build")
     sub.add_parser("features", help="P3.1 feature store").add_subparsers(dest="cmd", required=True).add_parser("build")
-    sub.add_parser("graph", help="P3.2 sector fabric caches").add_subparsers(dest="cmd", required=True).add_parser("build")
+    gr = sub.add_parser("graph", help="P3.2 sector fabric caches").add_subparsers(dest="cmd", required=True)
+    gr.add_parser("build", help="tree.json + corr.npz")
+    gr.add_parser("loadings", help="Q4.1 estimated loadings and sector correlations -> data/graph/loadings.npz + reports/loadings_report.md")
+    gr.add_parser("dependence", help="D-38 dependence values of the web -> data/graph/dependence.npz + reports/sector_web_dependence.md")
 
     b = sub.add_parser("baselines", help="P2.5 baselines").add_subparsers(dest="cmd", required=True)
     br = b.add_parser("run", help="score a baseline on walk-forward folds")
@@ -70,6 +73,7 @@ def build_parser() -> argparse.ArgumentParser:
     br.add_argument("--split", default="test", choices=["val", "test"])
     br.add_argument("--paths", type=int, default=256)
     br.add_argument("--every", type=int, default=1, help="score every n-th decision date (speed)")
+    br.add_argument("--horizon", type=int, default=None, help="D-37: 63 / 126 / 252 adds long horizons on that layout (id <model>_L<h>)")
 
     t = sub.add_parser("train", help="P3.4 / P4 training (run on the GPU machine)")
     t.add_argument("--config", default="model/p4_gen.yaml")
@@ -79,12 +83,56 @@ def build_parser() -> argparse.ArgumentParser:
     t.add_argument("--smoke", action="store_true", help="tiny model, a few steps, CPU-friendly: checks the code path only")
     t.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="override a config value, e.g. train.max_steps=200")
 
+    ca = sub.add_parser("cache", help="Q4.2 embed every pre-vault date with a run's own trunk -> runs/<run>/emb/")
+    ca.add_argument("--run", required=True, help="run directory under runs/ (its fold's own trunk)")
+    ca.add_argument("--device", default="auto")
+    ca.add_argument("--max-rows", type=int, default=None, help="only the last n rows (smoke / timing)")
+    ca.add_argument("--out", default=None)
+
+    qq = sub.add_parser("q", help="MarketCast-Q heads on cached embeddings (spec 11 Q4)").add_subparsers(dest="cmd", required=True)
+    qt = qq.add_parser("train", help="train Q heads for one fold -> runs/<name>-<fold>-s<seed>/")
+    qt.add_argument("--fold", required=True)
+    qt.add_argument("--config", default="model/q1.yaml")
+    qt.add_argument("--seed", type=int, default=0)
+    qsc = qq.add_parser("score", help="score a Q run (short and _L252 layouts) or the untrained q0 ablation")
+    qsc.add_argument("--run", default=None)
+    qsc.add_argument("--fold", default=None, help="with --untrained")
+    qsc.add_argument("--untrained", action="store_true", help="q0: heads at initialisation (= B0 marginals) + tide + copula")
+    qsc.add_argument("--split", default="val", choices=["val", "test"])
+    qsc.add_argument("--every", type=int, default=5)
+    qsc.add_argument("--paths", type=int, default=256)
+    qsc.add_argument("--seed", type=int, default=0)
+
     e = sub.add_parser("eval", help="scoring and scorecards").add_subparsers(dest="cmd", required=True)
     es = e.add_parser("score", help="score a trained run's checkpoint on a fold split")
     es.add_argument("--run", required=True, help="run directory under runs/")
     es.add_argument("--split", default="val", choices=["val", "test"])
     es.add_argument("--paths", type=int, default=16)
     es.add_argument("--every", type=int, default=5)
+    es.add_argument("--variant", default="hybrid", choices=["hybrid", "paths"], help="D-37: direct heads (hybrid) or rollout paths only")
+    es.add_argument("--horizon", type=int, default=None, help="D-37 fold layout: 126 / 252 = long test year (scores in <run>_L<h>)")
+    eca = e.add_parser("calibrate", help="D-37 adaptive conformal coverage (raw vs ACI) from a score file")
+    eca.add_argument("--model", required=True, help="score folder under reports/scores/")
+    eca.add_argument("--fold", default="F4")
+    eca.add_argument("--split", default="val", choices=["val", "test"])
+    eca.add_argument("--every", type=int, default=5, help="the score file's date spacing (sets the resolution lag)")
+    esw = e.add_parser("swing", help="D-37 swing-trend calls with evidence, or their walk-forward track record")
+    esw.add_argument("--run", required=True)
+    esw.add_argument("--date", default=None, help="decision date to explain (YYYY-MM-DD)")
+    esw.add_argument("--backtest", default=None, choices=["val", "test"], help="write the track record on this split")
+    esw.add_argument("--every", type=int, default=10)
+    esw.add_argument("--paths", type=int, default=64)
+    eq = e.add_parser("compare", help="compare models with references on identical (date, stock, horizon) cells")
+    eq.add_argument("--models", required=True, help="comma list of score folders, e.g. p3-det-F4-s0")
+    eq.add_argument("--vs", required=True, help="comma list of references, e.g. B0,B5")
+    eq.add_argument("--fold", default="F4")
+    eq.add_argument("--split", default="val", choices=["val", "test"])
+    eq.add_argument("--out", default=None, help="optional markdown report path")
+    eg = e.add_parser("gate", help="D-40 / D-43 pre-registered skill gate on pooled folds -> reports/D40_gate.md")
+    eg.add_argument("--model", default="p5-hybrid-{fold}-s0", help="score folder, {fold} filled per fold")
+    eg.add_argument("--folds", default="F5,F6,F7")
+    eg.add_argument("--no-confirm", action="store_true", help="skip the test-year confirmation read")
+    eg.add_argument("--out", default=None)
     ec = e.add_parser("scorecard", help="aggregate reports/scores/* into a markdown scorecard")
     ec.add_argument("--out", default=None)
 
@@ -92,6 +140,10 @@ def build_parser() -> argparse.ArgumentParser:
     ap_app.add_argument("--port", type=int, default=8765)
     ap_app.add_argument("--no-browser", action="store_true", help="do not open a browser tab")
 
+    ni = sub.add_parser("nightly", help="Q6 nightly data update: download, intraday top-up, rebuild, history check")
+    ni.add_argument("--dry-run", action="store_true")
+    ni.add_argument("--skip-download", action="store_true")
+    ni.add_argument("--skip-intraday", action="store_true")
     sub.add_parser("env", help="environment report (scripts/check_env.py)")
     sub.add_parser("status", help="plan status (dev_plan/plan_status.py --next)")
     return ap
@@ -141,22 +193,53 @@ def main(argv: list[str] | None = None) -> int:
 
         return m()
     if g == "graph":
-        from marketcast.graph.fabric import main as m
+        if c == "dependence":
+            from marketcast.graph.dependence import main as m
+        elif c == "loadings":
+            from marketcast.graph.loadings import main as m
+        else:
+            from marketcast.graph.fabric import main as m
 
         return m()
     if g == "baselines":
         from marketcast.baselines.run import main as m
 
-        return m(a.model, a.folds, a.split, a.paths, a.every)
+        return m(a.model, a.folds, a.split, a.paths, a.every, a.horizon)
     if g == "train":
         from marketcast.train.loop import main as m
 
         return m(a.config, a.fold, a.seed, a.resume, a.smoke, a.set)
+    if g == "q":
+        from marketcast.train.q_train import main as m
+
+        if c == "train":
+            return m("train", fold=a.fold, config=a.config, seed=a.seed)
+        return m("score", fold=a.fold, run=a.run, split=a.split, every=a.every, paths=a.paths, untrained=a.untrained, seed=a.seed)
+    if g == "cache":
+        from marketcast.train.cache_embeddings import main as m
+
+        return m(a.run, a.device, a.max_rows, a.out)
     if g == "eval":
         if c == "score":
             from marketcast.eval.score import score_run
 
-            return score_run(a.run, a.split, a.paths, a.every)
+            return score_run(a.run, a.split, a.paths, a.every, variant=a.variant, horizon=a.horizon)
+        if c == "calibrate":
+            from marketcast.eval.conformal import main as m
+
+            return m(a.model, a.fold, a.split, a.every)
+        if c == "swing":
+            from marketcast.readout.swing import main as m
+
+            return m(a.run, a.date, a.backtest, a.every, a.paths)
+        if c == "compare":
+            from marketcast.eval.compare import main as m
+
+            return m(a.models, a.vs, a.fold, a.split, a.out)
+        if c == "gate":
+            from marketcast.eval.gate import main as m
+
+            return m(a.model, a.folds, not a.no_confirm, a.out)
         from marketcast.eval.scorecard import main as m
 
         return m(a.out)
@@ -164,6 +247,10 @@ def main(argv: list[str] | None = None) -> int:
         from marketcast.app.server import main as m
 
         return m(a.port, not a.no_browser)
+    if g == "nightly":
+        from marketcast.nightly import main as nm
+
+        return nm(a.dry_run, a.skip_download, a.skip_intraday)
     if g == "env":
         return _run_script("check_env.py", [])
     if g == "status":
