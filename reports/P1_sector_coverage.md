@@ -1,30 +1,30 @@
 # P1.6 Sector coverage
 
-Generated 2026-11-16T15:53:41. Snapshot classification applied to all history (`hindsight_class`, D-08). Tree: market -> macro_sector -> sector -> industry (gap G3: no basic-industry level).
+Generated 2026-12-05T17:36:01. Snapshot classification applied to all history (`hindsight_class`, D-08). Tree: market -> macro_sector -> sector -> industry (gap G3: no basic-industry level).
 
 ## Node counts
 
 - macro sectors: 13
 - sectors: 23
 - industries: 27
-- companies: 3739
+- companies: 3750
 
 ## Label source (all companies ever traded)
 
 | source | companies |
 |---|---|
-| unclassified | 1489 |
-| keyword | 1254 |
-| constituent | 751 |
+| unclassified | 1499 |
+| keyword | 1256 |
+| constituent | 750 |
 | manual | 245 |
 
 ## Share of MC500 traded value by label source, % (acceptance: unclassified <= 5 in every year)
 
 | year | constituent | keyword | manual | unclassified |
 |---|---|---|---|---|
-| 2005 | 53.17 | 11.7 | 28.55 | 6.57 |
-| 2006 | 59.99 | 9.64 | 27.18 | 3.18 |
-| 2007 | 59.29 | 11.41 | 27.36 | 1.94 |
+| 2005 | 53.17 | 11.67 | 28.55 | 6.6 |
+| 2006 | 59.99 | 9.59 | 27.18 | 3.24 |
+| 2007 | 59.29 | 11.4 | 27.36 | 1.94 |
 | 2008 | 57.04 | 14.09 | 27.95 | 0.92 |
 | 2009 | 61.96 | 11.66 | 25.81 | 0.56 |
 | 2010 | 66.18 | 9.15 | 22.76 | 1.9 |

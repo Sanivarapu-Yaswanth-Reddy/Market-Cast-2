@@ -1,6 +1,6 @@
 # P1.5 Universe check
 
-Generated 2026-11-16T15:38:53 by `python -m marketcast data universe`.
+Generated 2026-12-05T17:35:59 by `python -m marketcast data universe`.
 
 ## MC500
 
@@ -16,7 +16,7 @@ Generated 2026-11-16T15:38:53 by `python -m marketcast data universe`.
 
 ## Overlap with the official Nifty 500 snapshot
 
-- snapshot 20261116: 501 constituents, 497 resolved to a key
+- snapshot 20261205: 500 constituents, 497 resolved to a key
 - MC500 (rebalance 2026-09-30) members also in Nifty 500: 404 of 500 = 80.8% by count (target >= 80%)
 - share of MC500 traded value that is in Nifty 500: 92.4% (target >= 95%)
 - the gap is expected: MC500 ranks by traded value, the index by free-float market cap (gap G4).

@@ -513,3 +513,15 @@ point-in-time trailing calibration of the factor scale to realised basket correl
   (date, key) cell that changes fails the run with code 3) -> reports/nightly/<date>.md. The downloader now writes to
   the real data folder (it used <project>/data/raw, which is empty since the 2026-11-20 move). Not yet scheduled; first
   real run not yet done (it rewrites the target arrays, so it must not overlap the F7 embedding cache).
+
+## 2026-12-05 — First nightly run, and the pre-registered gate on q1c (F5-F7)
+- Nightly catch-up (2026-11-13 -> 2026-12-04): +14 sessions, +0 companies, history check: no past cell changed.
+  Scheduled as "MarketCast Nightly", weekdays 19:00.
+- Angel One 15-minute backfill: 1,696/1,696 stocks fetched. Access-rate refusals left 62 + 3 date windows missing
+  (the second pass refilled the 62; the last 3 - HLEGLAS, BAYERCROP, BERGEPAINT - were refilled with `fetch --symbols`;
+  no stock now has a gap).
+- Gate D-40/D-43 on q1c (calibrated Model-Q), pooled F5-F7 val, reports/D40_gate_q1c.md (measured):
+  verdict **no return skill claimed**. G1 fail (h63 passes: CRPS -2.1 % vs B0, -2.9 % vs B2, Holm p 0.02 / 0.002;
+  h20 fails: -2.3 % vs B0, Holm p 0.078). G2 fail (QLIKE h20 -52 %, p 0; h63 -19 %, p 0.48). G3 pass (80 % coverage
+  0.827 / 0.802). G4 pass (energy and variogram no worse than B0; the D-44 layer removed the joint-score deficit).
+  Test-year confirmation: every sign favours q1c (-0.9 % to -2.3 % CRPS) but none survives Holm.

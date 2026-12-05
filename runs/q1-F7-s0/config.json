@@ -1,0 +1,43 @@
+{
+  "run_id": "q1-F7-s0@87e5ce93524d",
+  "run_name": "q1-F7-s0",
+  "config_hash": "87e5ce93524d73dd6dd23db65d5338596262f3925ed2bb0ba26bf6e7e5dbfadf",
+  "git_commit": "652942d04603bc82889105b8f53b17990d233c36+dirty",
+  "code_hash": "sha256:a34f42e3f89454102e08d7c5596af901dd34ae04a600956a66dbbb71b808ee76",
+  "data_snapshot": "content:2e5cae30126c8a570ee7a313a2cf87a49c4e02fe94867cbe4f44b0ffc9324361",
+  "fold": "F7",
+  "seed": 0,
+  "smoke": false,
+  "overrides": [],
+  "config": {
+    "q": {
+      "grid": [
+        20,
+        63,
+        84,
+        126
+      ],
+      "hidden": 64,
+      "dropout": 0.1,
+      "lr": 0.001,
+      "weight_decay": 0.0001,
+      "max_epochs": 60,
+      "patience": 6,
+      "every": 21,
+      "val_every": 5,
+      "seed": 0,
+      "w_rel": 0.5,
+      "w_qlike": 1.0,
+      "w_sector": 0.5,
+      "w_median": 0.01,
+      "w_eta": 0.01,
+      "w_smooth": 0.01,
+      "w_tail": 0.001,
+      "paths": 256,
+      "emb_run": "p5-hybrid-{fold}-s0",
+      "name": "q1"
+    },
+    "phase": "Q",
+    "train": {}
+  }
+}

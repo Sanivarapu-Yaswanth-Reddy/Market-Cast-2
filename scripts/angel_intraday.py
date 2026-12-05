@@ -63,7 +63,7 @@ def build_map() -> pd.DataFrame:
 
 
 class Paced:
-    def __init__(self, per_s=1.5, per_h=4500):
+    def __init__(self, per_s=1.0, per_h=3500):
         self.gap, self.per_h, self.t, self.hour = 1.0 / per_s, per_h, 0.0, []
 
     def wait(self):
@@ -90,8 +90,10 @@ def login():
     return api
 
 
-def fetch(limit: int | None = None, window_days: int = 180):
+def fetch(limit: int | None = None, window_days: int = 180, symbols: list[str] | None = None):
     m = pd.read_parquet(OUT / "_token_map.parquet").dropna(subset=["token"]).drop_duplicates("token")
+    if symbols:
+        m = m[m.symbol.isin(symbols)]
     if limit:
         m = m.head(limit)
     end = dt.date.today()
@@ -143,5 +145,6 @@ if __name__ == "__main__":
     ap.add_argument("cmd", choices=["map", "fetch"])
     ap.add_argument("--limit", type=int)
     ap.add_argument("--window", type=int, default=180)
+    ap.add_argument("--symbols", help="comma-separated symbols (gap refill)")
     a = ap.parse_args()
-    build_map() if a.cmd == "map" else fetch(a.limit, a.window)
+    build_map() if a.cmd == "map" else fetch(a.limit, a.window, a.symbols.split(",") if a.symbols else None)
