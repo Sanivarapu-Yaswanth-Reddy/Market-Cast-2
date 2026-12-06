@@ -11,8 +11,10 @@ WHY A SEPARATE COMPARISON
 
 WHAT IT REPORTS, per model pair, metric (QLIKE for volatility, fair CRPS for returns) and horizon
     * mean score of each model on the common cells and the relative change (negative = model better)
-    * Diebold-Mariano test on the per-DATE mean loss difference (Newey-West HAC, lag h + 5), because stocks on
-      the same day are strongly correlated: the effective sample is the number of dates, not of stock-days
+    * Diebold-Mariano test on the per-DATE mean loss difference, because stocks on the same day are strongly
+      correlated: the effective sample is the number of dates, not of stock-days. Variance: equal-weighted cosine
+      with t_nu reference (D-48, Lazarus-Lewis-Stock-Watson 2018); `dm="nw"` gives the pre-2026-12-06 Newey-West
+      lag h + 5, whose lag counted observations (5 sessions each) and overstated significance
     * the same means restricted to held-out companies (05 §3): skill that vanishes there is memorisation
     * JOINT scores (workforce audit A1): the per-date energy and variogram scores of the same liquid basket, paired
       by date (one value per date, so cells = dates). Co-movement errors show up here, not in per-stock CRPS
@@ -77,7 +79,7 @@ def load_scores(model: str, fold: str | list[str], split: str, dates: bool = Fal
     return pd.concat(parts, ignore_index=True)
 
 
-def compare_pair(a: pd.DataFrame, b: pd.DataFrame, col: str) -> pd.DataFrame:
+def compare_pair(a: pd.DataFrame, b: pd.DataFrame, col: str, dm: str = "ewc") -> pd.DataFrame:
     """Rows per horizon comparing model `a` with reference `b` on the cells both scored for metric `col`.
     Returns an empty frame if either side lacks the metric."""
     if col not in a or col not in b or a[col].isna().all() or b[col].isna().all():
@@ -89,19 +91,19 @@ def compare_pair(a: pd.DataFrame, b: pd.DataFrame, col: str) -> pd.DataFrame:
     rows = []
     for h, g in j.groupby("h"):
         per_date = g.groupby(["fold", "date"])[[f"{col}_m", f"{col}_b"]].mean().sort_index(level="date")
-        dm = diebold_mariano(per_date[f"{col}_m"].to_numpy(), per_date[f"{col}_b"].to_numpy(), h=int(h)) \
+        dm_r = diebold_mariano(per_date[f"{col}_m"].to_numpy(), per_date[f"{col}_b"].to_numpy(), h=int(h), method=dm) \
             if len(per_date) > 10 else None
         ho = g[g["heldout"]]
         m, r = float(g[f"{col}_m"].mean()), float(g[f"{col}_b"].mean())
         rows.append({"metric": col, "h": int(h), "cells": len(g), "dates": int(per_date.shape[0]),
                      "model": m, "reference": r, "change_pct": 100.0 * (m / r - 1.0),
-                     "dm_p": dm.pvalue if dm else np.nan,
+                     "dm_p": dm_r.pvalue if dm_r else np.nan,
                      "heldout_model": float(ho[f"{col}_m"].mean()) if len(ho) else np.nan,
                      "heldout_reference": float(ho[f"{col}_b"].mean()) if len(ho) else np.nan})
     return pd.DataFrame(rows)
 
 
-def compare_joint(a: pd.DataFrame, b: pd.DataFrame) -> pd.DataFrame:
+def compare_joint(a: pd.DataFrame, b: pd.DataFrame, dm: str = "ewc") -> pd.DataFrame:
     """Per-date joint scores (energy_h*, variogram_h*) paired on identical (fold, date). The basket is fixed by the
     truth (the most liquid valid names that date), so both models are scored on the same stocks."""
     if a.empty or b.empty:
@@ -114,10 +116,10 @@ def compare_joint(a: pd.DataFrame, b: pd.DataFrame) -> pd.DataFrame:
             j = j.dropna(subset=[f"{c}_m", f"{c}_b"]).sort_values("date")
             if j.empty:
                 continue
-            dm = diebold_mariano(j[f"{c}_m"].to_numpy(), j[f"{c}_b"].to_numpy(), h=h) if len(j) > 10 else None
+            dm_r = diebold_mariano(j[f"{c}_m"].to_numpy(), j[f"{c}_b"].to_numpy(), h=h, method=dm) if len(j) > 10 else None
             m, r = float(j[f"{c}_m"].mean()), float(j[f"{c}_b"].mean())
             rows.append({"metric": name, "h": h, "cells": len(j), "dates": len(j), "model": m, "reference": r,
-                         "change_pct": 100.0 * (m / r - 1.0), "dm_p": dm.pvalue if dm else np.nan,
+                         "change_pct": 100.0 * (m / r - 1.0), "dm_p": dm_r.pvalue if dm_r else np.nan,
                          "heldout_model": np.nan, "heldout_reference": np.nan})
     return pd.DataFrame(rows)
 

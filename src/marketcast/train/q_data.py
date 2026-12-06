@@ -21,6 +21,22 @@ from marketcast.model.q_heads import GRID
 CHAR_BLOCK = 21
 
 
+def trunk_allowed(trunk_fold: str | None, fold: str, cfg: dict | None = None) -> bool:
+    """Leakage rule Q4.2: heads of `fold` may use the trunk of `fold` itself, or of an EARLIER fold whose training and
+    validation years (everything that trunk was fitted or selected on) end on or before `fold`'s training end. The
+    final model uses the F7 trunk (fitted to 2021, selected on 2022) under heads trained to 2024 / 2025."""
+    import pandas as pd
+
+    from marketcast.eval.folds import load_folds
+
+    if trunk_fold == fold:
+        return True
+    folds = (cfg or load_folds())["folds"]
+    if trunk_fold not in folds or fold not in folds:
+        return False
+    return pd.Timestamp(folds[trunk_fold]["val"][1]) <= pd.Timestamp(folds[fold]["train"][1])
+
+
 def rank_normalise(x: np.ndarray) -> np.ndarray:
     """Cross-sectional ranks per column in [-0.5, 0.5] (Gu-Kelly-Xiu); NaN -> 0 (the median)."""
     out = np.zeros_like(x, dtype=np.float32)
@@ -50,7 +66,7 @@ class QDate:
 
 
 class QData:
-    def __init__(self, fold: str, emb_run: str, grid=GRID, panel=None, loadings=None, market_head=None, b0=None):
+    def __init__(self, fold: str, emb_run: str, grid=GRID, panel=None, loadings=None, market_head=None, b0=None, intraday: bool = False):
         from marketcast.baselines.common import Ctx
         from marketcast.baselines.ewma import EwmaRW
         from marketcast.baselines.market_head import MarketHead
@@ -61,7 +77,7 @@ class QData:
         self.fold, self.grid = fold, tuple(int(h) for h in grid)
         self.panel = panel or ModelPanel()
         self.cache = EmbCache(emb_run)
-        if self.cache.meta.get("fold") != fold:
+        if not trunk_allowed(self.cache.meta.get("fold"), fold):
             raise ValueError(f"embedding cache of {emb_run} is for fold {self.cache.meta.get('fold')}, not {fold} (leakage rule Q4.2)")
         self.L = loadings or Loadings.load(panel=self.panel)
         self.mh = market_head or MarketHead(self.grid).fit(fold)
@@ -84,8 +100,13 @@ class QData:
         self.member = np.asarray(p["member500"], dtype=bool)
         self.heldout = np.asarray(p.heldout, dtype=bool)
         self.md = self.mh._md()
-        self.X_daily = np.asarray(self.L.a["X_daily"], dtype=np.float64)        # [T, S] sector excess daily returns
+        self.X_daily = np.asarray(self.L.a["X_daily"], dtype=np.float64)[: len(p.dates)]   # [T, S]; never past the panel end
         self._limits = {}
+        self.intra = None
+        if intraday:                                   # D-45: optional, masked intraday summaries
+            from marketcast.data.intraday import IntradayFeatures
+
+            self.intra = IntradayFeatures().aligned(self.panel)
 
     # ------------------------------------------------------------------ helpers
     def limits(self, split: str) -> dict:
@@ -144,7 +165,15 @@ class QData:
         turn = np.nan_to_num(np.asarray(self.med_turn[row, cols], dtype=np.float64), nan=0.0)
         stock_w = np.sqrt(turn) + 1e-6
         sec_w = np.bincount(np.clip(sec_t, 0, None), weights=turn * (sec_t >= 0), minlength=self.n_sec) + 1e-6
-        chars = rank_normalise(long_context(self.panel, row, cols).astype(np.float64))
+        lc = long_context(self.panel, row, cols).astype(np.float64)
+        chars = rank_normalise(lc)
+        if self.intra is not None:
+            from marketcast.data.intraday import ERA_START, daily_proxy, intraday_chars
+
+            lo = max(0, row - 21)
+            prox = daily_proxy(np.asarray(self.panel["rv2"][lo: row + 1][:, cols], dtype=np.float64), sigma)
+            match = np.column_stack([prox, lc, np.log1p(turn)])
+            chars = np.concatenate([chars, intraday_chars(self.intra, row, cols, match, era=self.panel.dates[row] >= ERA_START)], axis=1)
         if self.hh_horizons and "hh_s" in e:
             b0_log = np.log(np.asarray(self.hh_horizons, float)[None, :] * (sigma ** 2)[:, None] * self.b0_rvoff)
             aux = interp_log_h(e["hh_s"].astype(np.float64) - b0_log, self.hh_horizons, self.grid)

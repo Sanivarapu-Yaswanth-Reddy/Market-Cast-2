@@ -45,12 +45,15 @@ def _step(name):
         mod, fn = {"build_panel": ("marketcast.data.build_panel", "main"), "calendar": ("marketcast.data.calendar", "main"),
                    "master": ("marketcast.data.security_master", "main"), "universe": ("marketcast.data.universe", "main"),
                    "sectors": ("marketcast.data.sector_map", "main"), "derivatives": ("marketcast.data.derivatives", "main"),
-                   "global": ("marketcast.data.global_align", "main"), "targets": ("marketcast.targets.build", "main")}[name]
-        return getattr(importlib.import_module(mod), fn)()
+                   "global": ("marketcast.data.global_align", "main"), "targets": ("marketcast.targets.build", "main"),
+                   "intraday": ("marketcast.data.intraday", "build")}[name]
+        out = getattr(importlib.import_module(mod), fn)()
+        return 0 if name == "intraday" else out           # intraday.build returns the output folder, not a code
     return run
 
 
-REBUILD_STEPS = [(n, _step(n)) for n in ("build_panel", "calendar", "master", "universe", "sectors", "derivatives", "global", "targets")]
+REBUILD_STEPS = [(n, _step(n)) for n in ("build_panel", "calendar", "master", "universe", "sectors", "derivatives", "global", "targets",
+                                                  "intraday")]                  # D-45 features follow the panel's rows
 
 
 def download_start(last_session: dt.date, back_days: int = 10) -> dt.date:

@@ -1,0 +1,29 @@
+# MarketCast-Q two-week candidate q10i (D-46): grid adds h = 10; gate: eval gate --spec d46 --model "q10ic-{fold}-s0".
+# Heads-only training on the fold's cached trunk embeddings (python -m marketcast cache --run p5-hybrid-<fold>-s0),
+# with estimated loadings (graph/loadings.npz), the closed-form market head (the tide) and the factor t-copula.
+#   python -m marketcast q train --fold F5 --config model/q2i.yaml
+#   python -m marketcast q score --run q2i-F5-s0 --split val
+# Gates: D-40 / D-43 (h20, h63) and D-41 (h84), all pre-registered before any Q number existed.
+name: q10i
+phase: Q
+q:
+  name: q10i
+  intraday: true                     # D-45: 6 ranked intraday features + coverage appended to the characteristics
+  emb_run: "p5-hybrid-{fold}-s0"      # the fold's OWN trunk (spec Q4.2 leakage rule)
+  grid: [10, 20, 63, 84, 126]      # D-46: two weeks added
+  hidden: 64
+  dropout: 0.1
+  lr: 1.0e-3
+  weight_decay: 1.0e-4
+  max_epochs: 60
+  patience: 6
+  every: 21                          # training anchors every 21 sessions, random offset per epoch
+  val_every: 5
+  w_rel: 0.5                         # market-relative pinball (cross-sectional ranking information)
+  w_qlike: 1.0                       # QLIKE on the window's realised variance (the main skill source)
+  w_sector: 0.5                      # sector excess-return pinball (the currents)
+  w_median: 1.0e-2                   # L2 on lambda * residual medians (Campbell-Thompson restraint)
+  w_eta: 1.0e-2                      # L2 on the direct quantile correction
+  w_smooth: 1.0e-2                   # second differences along the horizon grid (84 as an interpolation)
+  w_tail: 1.0e-3                     # Tukey tail prior at 0.12 (D-34)
+  paths: 256

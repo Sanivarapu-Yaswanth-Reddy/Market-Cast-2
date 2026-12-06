@@ -494,6 +494,14 @@ class Loadings:
         if panel is not None:
             if list(L.keys) != list(map(str, panel.keys)):
                 raise RuntimeError("loadings.npz and the model panel have different companies; re-run `graph loadings`")
+            n = len(panel.dates)
+            if getattr(panel, "_n", n) < getattr(panel, "_n_all", n) and len(L.refresh_rows):
+                # sealed panel (ModelPanel.seal): refreshes are point in time (trailing windows ending at their row), so
+                # those before the seal stand as they are; later ones and the daily series past the seal are dropped
+                keep = int(np.searchsorted(L.refresh_rows, n, side="left"))
+                L.refresh_rows = L.refresh_rows[:keep]
+                L.a = {**L.a, "refresh_rows": L.refresh_rows,
+                       **{k: np.asarray(v)[:n] for k, v in L.a.items() if k.endswith("_daily")}}      # X_daily, M_daily
             if len(L.refresh_rows) and int(L.refresh_rows[-1]) >= len(panel.dates):
                 raise RuntimeError("loadings.npz has refreshes beyond the model panel; re-run `graph loadings`")
         return L

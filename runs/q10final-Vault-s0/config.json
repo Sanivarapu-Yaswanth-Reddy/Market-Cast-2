@@ -1,0 +1,45 @@
+{
+  "run_id": "q10final-Vault-s0@9a9daea8121d",
+  "run_name": "q10final-Vault-s0",
+  "config_hash": "9a9daea8121d0b6c104a2537be144abc82db27ef20eabe25f7a5398c6b9f7394",
+  "git_commit": "b21c24be3251ee6d971d4c9e744cce1718fa3898+dirty",
+  "code_hash": "sha256:ae019d6a5d1ec87e703bf7908ec78ef2d5298218f52c366ff806d0ba04cc258c",
+  "data_snapshot": "content:ef840dc50b7dee0b881e53e7f5ca62b92b80ec4bc6b217adae1ae0a2cfaf228b",
+  "fold": "Vault",
+  "seed": 0,
+  "smoke": false,
+  "overrides": [],
+  "config": {
+    "q": {
+      "grid": [
+        10,
+        20,
+        63,
+        84,
+        126
+      ],
+      "hidden": 64,
+      "dropout": 0.1,
+      "lr": 0.001,
+      "weight_decay": 0.0001,
+      "max_epochs": 60,
+      "patience": 6,
+      "every": 21,
+      "val_every": 5,
+      "seed": 0,
+      "w_rel": 0.5,
+      "w_qlike": 1.0,
+      "w_sector": 0.5,
+      "w_median": 0.01,
+      "w_eta": 0.01,
+      "w_smooth": 0.01,
+      "w_tail": 0.001,
+      "paths": 256,
+      "emb_run": "p5-hybrid-F7-s0",
+      "name": "q10final",
+      "intraday": false
+    },
+    "phase": "Q",
+    "train": {}
+  }
+}

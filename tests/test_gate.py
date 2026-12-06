@@ -43,16 +43,17 @@ def _write(root, model, fold, split, cells, dates):
     dates.to_parquet(d / f"{fold}_{split}_dates.parquet")
 
 
-def _build(tmp_path, monkeypatch, model_better=True, vario_worse=False, cover=0.8):
+def _build(tmp_path, monkeypatch, model_better=True, vario_worse=False, cover=0.8, hs=(20,), crps_shift=None):
     rng = np.random.default_rng(1)
     for fi, fold in enumerate(FOLDS):
         for split in ("val", "test"):
             dates = pd.date_range(f"{2020 + fi}-01-03", periods=45, freq="7D") + (pd.Timedelta(days=400) if split == "test" else pd.Timedelta(0))
             s = 0.04 if model_better else 0.0
-            _write(tmp_path, f"M-{fold}", fold, split, _cells(rng, dates, (20, 63), s, s / 2, cover),
-                   _dates(rng, dates, (20, 63), 0.0, -8.0 if vario_worse else 0.0))
+            mh = tuple(hs) + (63,)
+            _write(tmp_path, f"M-{fold}", fold, split, _cells(rng, dates, mh, s if crps_shift is None else crps_shift, s / 2, cover),
+                   _dates(rng, dates, mh, 0.0, -8.0 if vario_worse else 0.0))
             for ref in ("B0", "B2"):
-                _write(tmp_path, ref, fold, split, _cells(rng, dates, (20,)), _dates(rng, dates, (20,)))
+                _write(tmp_path, ref, fold, split, _cells(rng, dates, tuple(hs)), _dates(rng, dates, tuple(hs)))
             # the 63-session layout is purged: it lacks the last 10 dates of the split
             for ref in ("B0_L63", "B2_L63"):
                 _write(tmp_path, ref, fold, split, _cells(rng, dates[:-10], (20, 63)), _dates(rng, dates[:-10], (20, 63)))
@@ -116,3 +117,34 @@ def test_report_is_written(tmp_path, monkeypatch):
     p = G.write_report(res, tmp_path / "gate.md")
     txt = p.read_text(encoding="utf-8")
     assert "Verdict" in txt and "G4" in txt and "Confirmation" in txt and "effective n" in txt
+
+
+# ---------------------------------------------------------------- D-46: the two-week gate (h = 10, alpha 0.025)
+def test_d40_spec_is_unchanged():
+    assert G.families("d40") == G.FAMILIES and G.SPECS["d40"]["alpha"] == 0.05
+    assert G.FAMILIES["G1"] == [("crps", 20, "B0"), ("crps", 20, "B2"), ("crps", 63, "B0_L63"), ("crps", 63, "B2_L63")]
+
+
+def test_d46_better_model_gets_two_week_skill(tmp_path, monkeypatch):
+    _build(tmp_path, monkeypatch, model_better=True, hs=(10, 20))
+    res = G.run_gate("M-{fold}", FOLDS, confirm=True, spec="d46")
+    t = res["tests"]
+    assert set(t["h"]) == {10} and len(t[t["family"] == "G1"]) == 2 and len(t[t["family"] == "G4"]) == 2
+    assert res["G1"]["pass"] and res["G2"]["pass"] and res["G3"]["pass"] and res["G4"]["pass"]
+    assert res["verdict"] == "two-week skill" and res["confirmation"]["G1"]["by_h"] == {10: True}
+    out = G.write_report(res, tmp_path / "d46.md")
+    txt = out.read_text()
+    assert "D-46 gate" in txt and "h10" in txt and "h20" not in txt.split("## Every test")[0]
+
+
+def test_d46_volatility_only_and_none(tmp_path, monkeypatch):
+    _build(tmp_path, monkeypatch, model_better=True, hs=(10, 20), crps_shift=0.0)
+    res = G.run_gate("M-{fold}", FOLDS, spec="d46")
+    assert not res["G1"]["pass"] and res["G2"]["pass"] and res["verdict"] == "two-week volatility skill only"
+    _build(tmp_path, monkeypatch, model_better=False, hs=(10, 20))
+    assert G.run_gate("M-{fold}", FOLDS, spec="d46")["verdict"] == "no two-week skill claimed"
+
+
+def test_d46_uses_the_stricter_alpha():
+    r = {"change_pct": -1.0, "dm_p_holm": 0.03}
+    assert G._better(r, 0.05) and not G._better(r, G.SPECS["d46"]["alpha"])

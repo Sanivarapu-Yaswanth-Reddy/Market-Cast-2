@@ -88,6 +88,7 @@ def build_parser() -> argparse.ArgumentParser:
     ca.add_argument("--device", default="auto")
     ca.add_argument("--max-rows", type=int, default=None, help="only the last n rows (smoke / timing)")
     ca.add_argument("--out", default=None)
+    ca.add_argument("--extend-to", default=None, help="append rows up to this date (never the vault) to the existing cache")
 
     qq = sub.add_parser("q", help="MarketCast-Q heads on cached embeddings (spec 11 Q4)").add_subparsers(dest="cmd", required=True)
     qt = qq.add_parser("train", help="train Q heads for one fold -> runs/<name>-<fold>-s<seed>/")
@@ -133,6 +134,8 @@ def build_parser() -> argparse.ArgumentParser:
     eg.add_argument("--folds", default="F5,F6,F7")
     eg.add_argument("--no-confirm", action="store_true", help="skip the test-year confirmation read")
     eg.add_argument("--out", default=None)
+    eg.add_argument("--spec", default="d40", choices=["d40", "d46"], help="pre-registered gate: d40 (h20 / h63) or d46 (two weeks, h10)")
+    eg.add_argument("--dm", default="ewc", choices=["ewc", "nw"], help="DM variance: ewc (D-48 default) or nw (pre-2026-12-06 reports)")
     ec = e.add_parser("scorecard", help="aggregate reports/scores/* into a markdown scorecard")
     ec.add_argument("--out", default=None)
 
@@ -144,6 +147,8 @@ def build_parser() -> argparse.ArgumentParser:
     ni.add_argument("--dry-run", action="store_true")
     ni.add_argument("--skip-download", action="store_true")
     ni.add_argument("--skip-intraday", action="store_true")
+    it = sub.add_parser("intraday", help="D-45 daily summaries of the Angel One 15-minute bars")
+    it.add_argument("action", choices=["build"])
     sub.add_parser("env", help="environment report (scripts/check_env.py)")
     sub.add_parser("status", help="plan status (dev_plan/plan_status.py --next)")
     return ap
@@ -218,7 +223,7 @@ def main(argv: list[str] | None = None) -> int:
     if g == "cache":
         from marketcast.train.cache_embeddings import main as m
 
-        return m(a.run, a.device, a.max_rows, a.out)
+        return m(a.run, a.device, a.max_rows, a.out, a.extend_to)
     if g == "eval":
         if c == "score":
             from marketcast.eval.score import score_run
@@ -239,7 +244,7 @@ def main(argv: list[str] | None = None) -> int:
         if c == "gate":
             from marketcast.eval.gate import main as m
 
-            return m(a.model, a.folds, not a.no_confirm, a.out)
+            return m(a.model, a.folds, not a.no_confirm, a.out, a.spec, a.dm)
         from marketcast.eval.scorecard import main as m
 
         return m(a.out)
@@ -251,6 +256,11 @@ def main(argv: list[str] | None = None) -> int:
         from marketcast.nightly import main as nm
 
         return nm(a.dry_run, a.skip_download, a.skip_intraday)
+    if g == "intraday":
+        from marketcast.data.intraday import build
+
+        print(f"built {build()}")
+        return 0
     if g == "env":
         return _run_script("check_env.py", [])
     if g == "status":

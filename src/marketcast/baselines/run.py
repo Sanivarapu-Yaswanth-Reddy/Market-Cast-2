@@ -14,6 +14,7 @@ Scores go to reports/scores/<model>/<fold>_<split>.parquet; every invocation is 
 from __future__ import annotations
 
 import time
+import zlib
 
 import numpy as np
 import pandas as pd
@@ -80,7 +81,7 @@ def run_fold(model: str, fold: str, split: str = "test", paths: int = 256, every
                                               "horizon": horizon}, fold, 0, snapshot_hash([DATA / "targets" / "meta.json"]))
     per_stock, per_date = [], []
     for i, row in enumerate(rows):
-        rng = np.random.default_rng([abs(hash(model)) % (2**31), int(row)])      # same paths on every re-run
+        rng = np.random.default_rng([zlib.crc32(model.encode()), int(row)])     # same paths on every re-run (hash() is salted per process)
         fc = bl.forecast(int(row), paths, rng)
         fc.model_id = mid
         cols = pd.Index(ctx.panel.keys).get_indexer(fc.keys)

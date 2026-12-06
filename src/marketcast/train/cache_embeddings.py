@@ -26,6 +26,7 @@ import time
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import torch
 
 from marketcast.util import code_hash, get_logger
@@ -116,7 +117,7 @@ def _file_sha(p: Path) -> str:
     return h.hexdigest()
 
 
-def cache_run(run: str, device: str = "auto", max_rows: int | None = None, out: str | None = None) -> Path:
+def cache_run(run: str, device: str = "auto", max_rows: int | None = None, out: str | None = None, extend_to: str | None = None) -> Path:
     from marketcast.eval.folds import VAULT_START, split_rows
     from marketcast.eval.score import load_run
     from marketcast.train.data_loader import Store
@@ -137,6 +138,13 @@ def cache_run(run: str, device: str = "auto", max_rows: int | None = None, out: 
     lo = max(hist, int(s_short.train.min()))
     hi = max([int(x.max()) for x in (s_short.test, s_long.test, s_short.val) if len(x)])
     rows = np.arange(lo, min(hi + 1, vault_row, len(dates) - 1))
+    old = None
+    if extend_to is not None:
+        # append later rows (still before the vault) to an existing cache of the SAME trunk: a frozen fold model can
+        # then be scored on years after its own test year (fresh out-of-sample data, D-47) or used as a final model
+        old = EmbCache(run_dir / "emb")                    # write the extended cache to --out first, then swap
+        end = min(int(dates.searchsorted(pd.Timestamp(extend_to), "right")), vault_row, len(dates) - 1)
+        rows = np.arange(int(old.rows.max()) + 1, end)
     if max_rows:
         rows = rows[-max_rows:]
     log.info("cache %s (fold %s) on %s: %d rows", run, fold, dev, len(rows))
@@ -157,11 +165,20 @@ def cache_run(run: str, device: str = "auto", max_rows: int | None = None, out: 
             "d": int(model.cfg.d), "n_sec": int(fab.n_sec), "sectors": list(fab.tree["sectors"]),
             "seconds_per_row": round((time.time() - t0) / max(len(per_row), 1), 3), "device": str(dev),
             "first_date": str(dates[rows[0]].date()) if len(rows) else None, "last_date": str(dates[rows[-1]].date()) if len(rows) else None}
+    if old is not None:
+        if old.meta.get("checkpoint_sha256") != meta["checkpoint_sha256"]:
+            raise ValueError("the existing cache was written by a different checkpoint; rebuild it instead of extending")
+        prev = [{**old.at(int(r)), "row": int(r)} for r in old.rows]
+        for e in prev:                                      # EmbCache.at returns float32 views; cast back on write
+            e["cols"] = np.asarray(e["cols"], dtype=np.int32)
+        meta["first_date"] = old.meta.get("first_date")
+        meta["extended"] = {"from": str(dates[int(rows[0])].date()) if len(rows) else None, "previous_last_date": old.meta.get("last_date")}
+        per_row = prev + per_row
     p = write_cache(per_row, Path(out) if out else run_dir / "emb", meta)
     log.info("cache written to %s (%d rows, %.1f min)", p, len(per_row), (time.time() - t0) / 60)
     return p
 
 
-def main(run: str, device: str = "auto", max_rows: int | None = None, out: str | None = None) -> int:
-    cache_run(run, device, max_rows, out)
+def main(run: str, device: str = "auto", max_rows: int | None = None, out: str | None = None, extend_to: str | None = None) -> int:
+    cache_run(run, device, max_rows, out, extend_to)
     return 0

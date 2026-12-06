@@ -1,0 +1,44 @@
+{
+  "run_id": "q2i-F6-s0@cf54060696ac",
+  "run_name": "q2i-F6-s0",
+  "config_hash": "cf54060696ac8b4f00dd13cc88c1b85dc9e93d21c406e1354c40540176fe1668",
+  "git_commit": "b21c24be3251ee6d971d4c9e744cce1718fa3898+dirty",
+  "code_hash": "sha256:1471bf85fa215b5822fec64b6f4b4bc15a75bafcdf5a388439cfe70641c5c0cb",
+  "data_snapshot": "content:acb54e9f4a586471ae46272356cc654b79a47a9cc40585479cf6affbd186ae19",
+  "fold": "F6",
+  "seed": 0,
+  "smoke": false,
+  "overrides": [],
+  "config": {
+    "q": {
+      "grid": [
+        20,
+        63,
+        84,
+        126
+      ],
+      "hidden": 64,
+      "dropout": 0.1,
+      "lr": 0.001,
+      "weight_decay": 0.0001,
+      "max_epochs": 60,
+      "patience": 6,
+      "every": 21,
+      "val_every": 5,
+      "seed": 0,
+      "w_rel": 0.5,
+      "w_qlike": 1.0,
+      "w_sector": 0.5,
+      "w_median": 0.01,
+      "w_eta": 0.01,
+      "w_smooth": 0.01,
+      "w_tail": 0.001,
+      "paths": 256,
+      "emb_run": "p5-hybrid-{fold}-s0",
+      "name": "q2i",
+      "intraday": true
+    },
+    "phase": "Q",
+    "train": {}
+  }
+}

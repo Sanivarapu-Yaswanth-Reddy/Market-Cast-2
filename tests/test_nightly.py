@@ -48,4 +48,4 @@ def test_lock_blocks_second_run_and_expires(tmp_path):
 def test_rebuild_steps_never_touch_folds_or_heldout():
     names = [s for s, _ in N.REBUILD_STEPS]
     assert "folds" not in names and "heldout" not in names
-    assert names[0] == "build_panel" and names[-1] == "targets"
+    assert names[0] == "build_panel" and names.index("targets") < names.index("intraday") == len(names) - 1   # features follow the panel

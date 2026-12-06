@@ -266,17 +266,37 @@ def newey_west_var(d: np.ndarray, lags: int) -> float:
     return s / n
 
 
+def ewc_lrv(d: np.ndarray) -> tuple[float, int]:
+    """Equal-weighted cosine long-run variance of d (Lazarus, Lewis, Stock and Watson 2018, JBES 36(4)):
+    the mean of nu squared projections of the demeaned series on type-II cosines, nu = floor(0.4 T^(2/3)).
+    With it, the t statistic of the mean has a t_nu reference distribution (fixed-b), which keeps the test's
+    size in short, autocorrelated series such as gate loss differences (D-48)."""
+    d = np.asarray(d, float)
+    T = len(d)
+    nu = max(int(np.floor(0.4 * T ** (2.0 / 3.0))), 2)
+    t = np.arange(1, T + 1)
+    c = d - d.mean()
+    lam = np.array([math.sqrt(2.0 / T) * float((c * np.cos(np.pi * j * (t - 0.5) / T)).sum()) for j in range(1, nu + 1)])
+    return float((lam ** 2).mean()), nu
+
+
 def diebold_mariano(loss_a: np.ndarray, loss_b: np.ndarray, h: int = 1, method: str = "nw",
                     lags: int | None = None, n_boot: int = 2000, block: int = 20,
                     rng: np.random.Generator | None = None) -> TestResult:
     """DM test on per-date losses (already averaged across stocks). Negative stat = model A better.
 
-    method "nw": Newey-West HAC with lag h + 5 (05 section 4), normal reference.
+    method "nw": Newey-West HAC with lag h + 5 (05 section 4), normal reference. NOTE (D-48): the lag counts
+                 OBSERVATIONS, so on series sampled every 5 sessions it is ~5x too long; kept for old reports.
+    method "ewc": equal-weighted cosine variance with t_nu reference (D-48, the gate default from 2026-12-06).
     method "bootstrap": circular block bootstrap (block 20) of the mean loss difference, two-sided.
     """
     d = np.asarray(loss_a, float) - np.asarray(loss_b, float)
     d = d[np.isfinite(d)]
     mean = d.mean()
+    if method == "ewc":
+        lrv, nu = ewc_lrv(d)
+        stat = mean / math.sqrt(lrv / len(d)) if lrv > 0 else float("nan")
+        return TestResult(stat, float(2 * stats.t.sf(abs(stat), nu)), {"mean_diff": mean, "nu": nu, "n": len(d)})
     if method == "nw":
         lags = h + 5 if lags is None else lags
         se = math.sqrt(newey_west_var(d, lags))

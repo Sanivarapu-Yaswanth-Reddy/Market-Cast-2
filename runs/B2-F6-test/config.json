@@ -1,17 +1,20 @@
 {
-  "run_id": "B2-F6-test@8703a9d300f9",
+  "run_id": "B2-F6-test@8ca1222a77dc",
   "run_name": "B2-F6-test",
-  "config_hash": "8703a9d300f9240b3f5b5ab994fb50fa656cc285bcf780599025367398a51f06",
-  "git_commit": "nogit",
-  "data_snapshot": "sha256:a11d83a422ec0622ee4daa59aaa67831cf2d7037979fc2bfc367d6947077e161",
+  "config_hash": "8ca1222a77dc5738724e6e26f1256405d23047cb93e2f161aef6145f0ddb4b6a",
+  "git_commit": "b21c24be3251ee6d971d4c9e744cce1718fa3898+dirty",
+  "code_hash": "sha256:cdee374206160836c177cf5b1389e248d5cdf1760ed7890e5e5f755baf23071c",
+  "data_snapshot": "content:80584eee6d9f6cf9292d7c0f3597cfe6edea3df157b8631bc969fc1ed70fcaa9",
   "fold": "F6",
   "seed": 0,
   "smoke": false,
+  "overrides": [],
   "config": {
     "baseline": "B2",
     "paths": 256,
     "every": 5,
     "split": "test",
-    "phase": "P2"
+    "phase": "P2",
+    "horizon": null
   }
 }

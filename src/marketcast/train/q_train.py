@@ -34,7 +34,14 @@ log = get_logger("train.q")
 PRIMARY_PARTS = ("pinball_h20", "pinball_h63", "qlike_h20", "qlike_h63")
 DEFAULT = {"grid": list(GRID), "hidden": 64, "dropout": 0.1, "lr": 1.0e-3, "weight_decay": 1.0e-4, "max_epochs": 60, "patience": 6,
            "every": 21, "val_every": 5, "seed": 0, "w_rel": 0.5, "w_qlike": 1.0, "w_sector": 0.5, "w_median": 1.0e-2,
-           "w_eta": 1.0e-2, "w_smooth": 1.0e-2, "w_tail": 1.0e-3, "paths": 256, "emb_run": "p5-hybrid-{fold}-s0", "name": "q1"}
+           "w_eta": 1.0e-2, "w_smooth": 1.0e-2, "w_tail": 1.0e-3, "paths": 256, "emb_run": "p5-hybrid-{fold}-s0", "name": "q1", "intraday": False}
+
+
+def n_char(c: dict) -> int:
+    """27 long-context characteristics, plus the D-45 intraday block when the config asks for it."""
+    from marketcast.data.intraday import N_INTRA
+
+    return 27 + (N_INTRA if c.get("intraday") else 0)
 
 
 def _loss_kw(c: dict) -> dict:
@@ -55,11 +62,16 @@ def _val_parts(model, qd, rows, c) -> dict:
 
 
 def _metric(parts: dict, ref: dict) -> float:
-    vals = [parts[p] / ref[p] for p in PRIMARY_PARTS if p in parts and p in ref and ref[p] > 0]
+    names = PRIMARY_PARTS + ("pinball_h10", "qlike_h10")        # D-46: h = 10 selects too when it is on the grid
+    vals = [parts[p] / ref[p] for p in names if p in parts and p in ref and ref[p] > 0]
     return float(np.mean(vals)) if vals else float("inf")
 
 
-def train(fold: str, config: str | None = "model/q1.yaml", seed: int = 0, overrides: dict | None = None, qd=None) -> Path:
+def train(fold: str, config: str | None = "model/q1.yaml", seed: int = 0, overrides: dict | None = None, qd=None,
+          refit_epochs: int | None = None) -> Path:
+    """Heads-only training with early stopping on the fold's validation year. refit_epochs = N: train on the training
+    AND validation rows (each masked by its own split's target limits) for exactly N epochs, no selection (the final
+    model: N is the best epoch of the early-stopped run on the same fold)."""
     from marketcast.eval.folds import split_rows
     from marketcast.train.q_data import QData
     from marketcast.util import snapshot_hash
@@ -69,29 +81,34 @@ def train(fold: str, config: str | None = "model/q1.yaml", seed: int = 0, overri
     torch.manual_seed(seed)
     rng = np.random.default_rng(seed)
     emb_run = c["emb_run"].format(fold=fold)
-    qd = qd or QData(fold, emb_run, grid=tuple(c["grid"]))
+    qd = qd or QData(fold, emb_run, grid=tuple(c["grid"]), intraday=bool(c.get("intraday")))
     dates = qd.panel.dates
     sp = split_rows(fold, dates, horizon=20)
     have = set(int(r) for r in qd.cache.rows)
     tr_rows = np.array([r for r in sp.train if int(r) in have])
     va_rows = np.array([r for r in sp.val[:: c["val_every"]] if int(r) in have])
+    split_of = {}
+    if refit_epochs:
+        va_all = np.array([r for r in sp.val if int(r) in have], dtype=tr_rows.dtype)
+        split_of = {int(r): "val" for r in va_all}
+        tr_rows = np.concatenate([tr_rows, va_all])
     run_name = f"{c['name']}-{fold}-s{seed}"
     run_dir = RUNS / run_name
     from marketcast import DATA
 
     rl = RunLogger(run_name, {"q": c, "phase": "Q", "train": {}}, fold, seed,
                    snapshot_hash([DATA / "targets" / "meta.json", DATA / "graph" / "loadings.npz", qd.cache.dir / "meta.json"]))
-    model = QHeads(int(qd.cache.meta["d"]), n_char=27, grid=qd.grid, hidden=c["hidden"], dropout=c["dropout"])
+    model = QHeads(int(qd.cache.meta["d"]), n_char=n_char(c), grid=qd.grid, hidden=c["hidden"], dropout=c["dropout"])
     opt = torch.optim.AdamW(model.parameters(), lr=c["lr"], weight_decay=c["weight_decay"])
-    ref = _val_parts(model, qd, va_rows, c)                       # the untrained model = B0 (tested identity)
+    ref = {} if refit_epochs else _val_parts(model, qd, va_rows, c)   # the untrained model = B0 (tested identity)
     rl.log(0, **{f"ref_{k}": v for k, v in ref.items()})
-    best, best_state, bad, t0 = float("inf"), None, 0, time.time()
-    for ep in range(1, c["max_epochs"] + 1):
+    best, best_state, bad, best_ep, t0 = float("inf"), None, 0, 0, time.time()
+    for ep in range(1, (refit_epochs or c["max_epochs"]) + 1):
         rows = tr_rows[int(rng.integers(c["every"]))::c["every"]].copy()
         rng.shuffle(rows)
         tot = []
         for r in rows:
-            d = qd.date(int(r), "train")
+            d = qd.date(int(r), split_of.get(int(r), "train"))
             if not bool(d.tg["z_ok"].any()):
                 continue
             loss, _ = q_loss(model(d.x), d.tg, d.x, qd.grid, **_loss_kw(c))
@@ -100,13 +117,18 @@ def train(fold: str, config: str | None = "model/q1.yaml", seed: int = 0, overri
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             opt.step()
             tot.append(float(loss))
+        if refit_epochs:
+            rl.log(ep, train_loss=float(np.mean(tot)) if tot else float("nan"))
+            log.info("%s refit epoch %d/%d: train %.4f %.0fs", run_name, ep, refit_epochs, np.mean(tot) if tot else np.nan, time.time() - t0)
+            best_state, best_ep, best = copy.deepcopy(model.state_dict()), ep, float("nan")
+            continue
         parts = _val_parts(model, qd, va_rows, c)
         m = _metric(parts, ref)
         rl.log(ep, train_loss=float(np.mean(tot)) if tot else float("nan"), metric=m, **{f"val_{k}": v for k, v in parts.items()},
                **{f"lambda_h{h}": float(x) for h, x in zip(qd.grid, torch.sigmoid(model.theta).detach())})
         log.info("%s epoch %d: train %.4f val metric %.4f (best %.4f) %.0fs", run_name, ep, np.mean(tot) if tot else np.nan, m, best, time.time() - t0)
         if m < best - 1e-5:
-            best, best_state, bad = m, copy.deepcopy(model.state_dict()), 0
+            best, best_state, bad, best_ep = m, copy.deepcopy(model.state_dict()), 0, ep
         else:
             bad += 1
             if bad >= c["patience"]:
@@ -115,15 +137,15 @@ def train(fold: str, config: str | None = "model/q1.yaml", seed: int = 0, overri
         model.load_state_dict(best_state)
     run_dir.mkdir(parents=True, exist_ok=True)
     torch.save({"model": model.state_dict(), "q_cfg": c, "fold": fold, "grid": list(qd.grid), "d": int(qd.cache.meta["d"]),
-                "emb_run": emb_run, "best_metric": best}, run_dir / "ckpt_best.pt")
-    rl.finish("finished", best_val_metric=best, epochs=ep, minutes=round((time.time() - t0) / 60, 2), ref=ref)
+                "emb_run": emb_run, "best_metric": best, "best_epoch": best_ep, "refit_epochs": refit_epochs}, run_dir / "ckpt_best.pt")
+    rl.finish("finished", best_val_metric=best, epochs=ep, best_epoch=best_ep, refit=bool(refit_epochs), minutes=round((time.time() - t0) / 60, 2), ref=ref)
     return run_dir
 
 
 def load(run: str) -> tuple[QHeads, dict]:
     ck = torch.load(RUNS / run / "ckpt_best.pt", map_location="cpu", weights_only=False)
     c = ck["q_cfg"]
-    m = QHeads(ck["d"], n_char=27, grid=tuple(ck["grid"]), hidden=c["hidden"], dropout=c["dropout"])
+    m = QHeads(ck["d"], n_char=n_char(c), grid=tuple(ck["grid"]), hidden=c["hidden"], dropout=c["dropout"])
     m.load_state_dict(ck["model"])
     return m.eval(), ck
 
@@ -182,7 +204,7 @@ def score(run: str | None, fold: str | None, split: str = "val", every: int = 5,
         model, ck = load(run)
         fold, c = ck["fold"], ck["q_cfg"]
         base_id, emb_run = run, ck["emb_run"]
-    qd = QData(fold, emb_run, grid=tuple(model.grid))
+    qd = QData(fold, emb_run, grid=tuple(model.grid), intraday=bool(c.get("intraday")))
     if untrained:
         model = QHeads(int(qd.cache.meta["d"]), n_char=27, grid=qd.grid, hidden=c["hidden"]).eval()
     have = set(int(r) for r in qd.cache.rows)

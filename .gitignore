@@ -1,5 +1,5 @@
 # data and large artefacts never go to git
-data/
+/data/
 mlruns/
 models_cache/
 *.parquet
@@ -21,6 +21,7 @@ data/processed/_stage/
 
 # per-fold embedding caches (GBs, rebuilt by `marketcast cache`)
 runs/*/emb/
+runs/*/emb_*/
 # nightly updater full logs (the .md summaries are kept)
 reports/nightly/*.log
 # a separate, nested git repository (not part of this project)

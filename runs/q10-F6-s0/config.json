@@ -1,0 +1,45 @@
+{
+  "run_id": "q10-F6-s0@7fade429e4b6",
+  "run_name": "q10-F6-s0",
+  "config_hash": "7fade429e4b614260321921bb2ef1de2f4747510f1894f5cee7a6d07793392c8",
+  "git_commit": "b21c24be3251ee6d971d4c9e744cce1718fa3898+dirty",
+  "code_hash": "sha256:cdee374206160836c177cf5b1389e248d5cdf1760ed7890e5e5f755baf23071c",
+  "data_snapshot": "content:acb54e9f4a586471ae46272356cc654b79a47a9cc40585479cf6affbd186ae19",
+  "fold": "F6",
+  "seed": 0,
+  "smoke": false,
+  "overrides": [],
+  "config": {
+    "q": {
+      "grid": [
+        10,
+        20,
+        63,
+        84,
+        126
+      ],
+      "hidden": 64,
+      "dropout": 0.1,
+      "lr": 0.001,
+      "weight_decay": 0.0001,
+      "max_epochs": 60,
+      "patience": 6,
+      "every": 21,
+      "val_every": 5,
+      "seed": 0,
+      "w_rel": 0.5,
+      "w_qlike": 1.0,
+      "w_sector": 0.5,
+      "w_median": 0.01,
+      "w_eta": 0.01,
+      "w_smooth": 0.01,
+      "w_tail": 0.001,
+      "paths": 256,
+      "emb_run": "p5-hybrid-{fold}-s0",
+      "name": "q10",
+      "intraday": false
+    },
+    "phase": "Q",
+    "train": {}
+  }
+}

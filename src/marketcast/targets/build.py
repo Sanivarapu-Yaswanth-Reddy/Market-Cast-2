@@ -214,7 +214,17 @@ def _reports(w, ell, z, tmask, censored, stale, jump, terminal, m500, keep, is_h
 
 # --------------------------------------------------------------------------- loader used by everything downstream
 class ModelPanel:
-    """Memory-mapped view of data/targets. Arrays are opened lazily and read-only."""
+    """Memory-mapped view of data/targets. Arrays are opened lazily and read-only.
+
+    `ModelPanel.seal(end)` makes every panel opened afterwards in this process END before `end` (sessions < end; every
+    date-indexed array and market() are cut to them), so no reader can see an outcome on or after it. The final model
+    (scripts/final_model.py) seals at the vault start; `ModelPanel.seal(None)` lifts it."""
+
+    END: pd.Timestamp | None = None                       # process-wide seal (None = the whole panel)
+
+    @classmethod
+    def seal(cls, end) -> None:
+        cls.END = None if end is None else pd.Timestamp(end)
 
     def __init__(self, root=None):
         self.root = TARGETS if root is None else root
@@ -222,13 +232,18 @@ class ModelPanel:
         if not meta_p.exists():
             raise FileNotFoundError(f"{meta_p} missing; run `python -m marketcast targets build`")
         meta = json.loads(meta_p.read_text(encoding="utf-8"))
-        self.dates = pd.DatetimeIndex(meta["dates"])
+        dates = pd.DatetimeIndex(meta["dates"])
+        self._n_all = len(dates)
+        self._n = int(dates.searchsorted(self.END, "left")) if self.END is not None else len(dates)
+        self.dates = dates[: self._n]
         self.keys = np.array(meta["keys"], dtype=str)
         self._cache: dict[str, np.ndarray] = {}
 
     def __getitem__(self, name: str) -> np.ndarray:
         if name not in self._cache:
-            self._cache[name] = np.load(self.root / f"{name}.npy", mmap_mode="r")
+            a = np.load(self.root / f"{name}.npy", mmap_mode="r")
+            # every [date, key] array is cut; per-key arrays ([key], e.g. heldout) are not date-indexed
+            self._cache[name] = a[: self._n] if a.ndim == 2 and a.shape[0] == self._n_all and self._n < self._n_all else a
         return self._cache[name]
 
     @property
@@ -236,7 +251,8 @@ class ModelPanel:
         return np.asarray(self["heldout"], dtype=bool)
 
     def market(self) -> pd.DataFrame:
-        return pd.read_parquet(self.root / "market.parquet").set_index("date")
+        m = pd.read_parquet(self.root / "market.parquet").set_index("date")
+        return m[pd.DatetimeIndex(m.index) < self.END] if self.END is not None else m
 
 
 def main() -> int:

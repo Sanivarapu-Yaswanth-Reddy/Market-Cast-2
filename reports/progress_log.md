@@ -525,3 +525,62 @@ point-in-time trailing calibration of the factor scale to realised basket correl
   h20 fails: -2.3 % vs B0, Holm p 0.078). G2 fail (QLIKE h20 -52 %, p 0; h63 -19 %, p 0.48). G3 pass (80 % coverage
   0.827 / 0.802). G4 pass (energy and variogram no worse than B0; the D-44 layer removed the joint-score deficit).
   Test-year confirmation: every sign favours q1c (-0.9 % to -2.3 % CRPS) but none survives Holm.
+
+## 2026-12-05 — Intraday Model-Q (q2i, D-45): features, survival leak, F4 and the F5-F7 gate
+- Built `data/intraday.py` (8 tests): daily summaries of the Angel One 15-minute bars (intraday RV vs sigma over 5/22
+  sessions, overnight-gap share, downside share, jump share, last-hour volume share) -> DATA/features/intraday.
+  MC500 coverage (cover22 > 0.5): 2017 0.85, 2019 0.88, 2021 0.94, 2023 0.98, 2025 0.99.
+- Survival leak found and closed (measured): bars are missing mostly for later-delisted stocks, so a per-stock mask would
+  leak survival. Missing stocks copy the feature row of their nearest barred neighbour on daily characteristics; a boosted
+  "has bars" classifier: AUC 0.696 on long-context inputs alone, 0.695 with the intraday block (before the fix: 0.772).
+- F4 val (development): q2ic vs q1c return CRPS h20 -0.61 % vs -0.28 %, h63 -1.22 % vs -1.02 %, h84 -0.79 % vs -0.03 %
+  (vs B0); QLIKE about equal.
+- Gate D-40/D-43 on q2ic, pooled F5-F7 val (reports/D40_gate_q2ic.md): G1 PASS (h20 -2.7 % / -2.0 %, h63 -2.6 % / -3.5 %
+  vs B0 / B2, Holm p <= 0.026), G2 fail (h63 QLIKE -19 %, p 0.47), G3 pass, G4 pass. Test-year confirmation FAILS:
+  h20 -1.2 % / -0.3 %, h63 +0.3 % vs B0 (sign flip) / -0.4 %, none significant; the claim is withdrawn.
+  q2ic's test years are weaker than q1c's (-1.7 / -0.9 / -1.6 / -2.3 %): the validation gain did not carry over.
+  Verdict: no return skill claimed; q1c and q2ic are both "consistently slightly better than B0/B2, not provably".
+
+## 2026-12-06 — Two-week gate (D-46): both candidates pass
+- Built: h = 10 in horizons.SHORT (tier "two-week"); `eval gate --spec d46` (h10 only, alpha 0.025 per candidate,
+  4 new tests; the D-40 spec reproduces the q1c report exactly). B0 / B2 rerun on F5-F7 val and test for h = 10 rows only
+  (stored h1/5/20 rows kept; the rerun's means agree within about 0.4 %, Monte Carlo path noise).
+- Candidates fixed before any 10-session number (D-46): q10 (q1 + grid 10) and q10i (+ intraday). Training 2008 -> year
+  before validation, as every fold. Reports: reports/D46_gate_q10c.md, reports/D46_gate_q10ic.md.
+- Measured, pooled F5-F7 validation (2020-2022), q10c: CRPS h10 -1.49 % vs B0, -1.19 % vs B2 (Holm p 0.001 both; held-out
+  -1.49 / -1.41 %); QLIKE -42.7 % vs B2 (p 0); 80 % coverage 0.827; energy -1.0 %, variogram -0.5 % (n.s.). q10ic within
+  0.03 points of q10c on every test. Verdict for both: **two-week skill**.
+- Confirmation, test years 2021-2023: q10c -0.97 % vs B0 (Holm p 0.025), -0.62 % vs B2 (p 0.16); q10ic -1.00 % / -0.65 %.
+  Same sign as validation (no flip), so under D-46 (5) the claim stands; it is weaker on the test years and significant vs
+  B0 only. Correction: the F5-F7 test years are 2021-2023 (configs/folds.yaml), not 2023-2025 as said in chat on 12-05.
+
+## 2026-12-06 — Review, evaluation corrections (D-48) and the fresh-years check (D-47)
+- Full review: reports/review_2026-12-06.md (bugs, checks passed, research cross-check with sources, next candidate).
+- D-48 fixes: DM variance now EWC with t_nu (LLSW 2018). The old Newey-West lag counted 5-session observations and gave
+  p-values that were too small (tests/test_dm_ewc.py). Baseline seeds use crc32 instead of salted hash(). The nightly run
+  rebuilds intraday features. The cache extension reads the right file. .gitignore no longer hides src/marketcast/data.
+- Gates rerun under EWC (*_ewc.md): q1c and q2ic no return claim (unchanged); q10c and q10ic still pass D-46, narrowly
+  (Holm 0.0237 / 0.0221 vs alpha 0.025).
+- Tide leak (w_h chosen on the gate's own validation year), measured with walk-forward w_h (q10wf-F5..F7-s0): h10
+  changes move <= 0.06 points, no verdict changes. Negligible.
+- D-47 fresh check, frozen F7 models on 2024-2025 (93 dates): q10c CRPS h10 -0.61 % vs B0 (p 0.21), -1.37 % vs B2
+  (p 0.087, Holm 0.17): **G1 FAIL, the two-week return claim is withdrawn**. Volatility confirmed: QLIKE -30 % vs B0
+  (p 1e-5), -45 % vs B2 (p 0.001); coverage 0.812; variogram -2.6 % vs B0 (p 0.004). q10ic similar.
+- Level check: an oracle level fix on B2 leaves q10c's QLIKE edge at about -32 % (headline -43 %); the baselines' level
+  bias is the 2020-22 regime, not the lognormal offset (1.675 formula vs 1.863 empirical).
+
+## 2026-12-06 — Final model, trained to 2025 only (D-49)
+- Owner's choice: "Train to 2025 only". The vault stays sealed and no forecast is issued from a 2026 decision date.
+- New plumbing (tests/test_final_model.py, 4 tests):
+  - `ModelPanel.seal(end)`: every panel opened in the process ends before `end`.
+  - `Loadings.load` drops refreshes past a sealed panel (they are point in time).
+  - `q_data.trunk_allowed`: an earlier fold's trunk is allowed when its training and validation years end on or before
+    this fold's training end.
+  - `q_train.train(refit_epochs=N)`.
+- scripts/final_model.py, fold Vault, trunk p5-hybrid-F7-s0:
+  - Stage A `q10sel` (train 2008-2024, early stop on 2025): best epoch 5, val metric 0.884 vs the untrained B0 identity.
+  - Stage B `q10final`: refit on 2008-2025 rows for 5 epochs.
+- Calibrated forecast at 2025-12-31 for 498 stocks: runs/q10final-Vault-s0/forecast_2025-12-31.parquet.
+  - The model expects volatility to rise from a calm late December: variance 1.15x B0 at h10, 1.49x at h126 (medians).
+  - Stage-A 2025 coverage was 0.82 at h10 and 0.87-0.91 at h63-h126, so long bands lean wide in calm years.
+- Report: reports/final_model.md. Label: volatility, risk bands and co-movement; no return-skill claim.
