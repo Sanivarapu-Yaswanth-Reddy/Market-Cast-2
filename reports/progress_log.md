@@ -584,3 +584,35 @@ point-in-time trailing calibration of the factor scale to realised basket correl
   - The model expects volatility to rise from a calm late December: variance 1.15x B0 at h10, 1.49x at h126 (medians).
   - Stage-A 2025 coverage was 0.82 at h10 and 0.87-0.91 at h63-h126, so long bands lean wide in calm years.
 - Report: reports/final_model.md. Label: volatility, risk bands and co-movement; no return-skill claim.
+
+## 2026-12-06 — Trading test of the frozen F7 q10 model on 2024-2025 (owner question: "what money could a person make")
+- 49 non-overlapping 10-session periods, 498 stocks; signal = model median 10-day return minus the cross-sectional mean.
+- Rank IC 0.018 (t 1.34; positive in 65 % of periods): not significant.
+- Top-minus-bottom decile, gross: +5.3 %/yr, Sharpe 0.50. Turnover 52 % per period. Net of a 20 bp round trip: 0.0 %/yr;
+  net of 40 bp: -5.3 %/yr. Long-only top decile: +14.4 %/yr vs the equal-weight universe's +11.6 % (gross).
+- Volatility: rank correlation with next-10-day realised variance 0.74 (model) vs 0.64 (EWMA); mean |log error| 0.45 vs 0.61.
+- Conclusion: no tradable directional edge after costs; the volatility forecasts are the usable part (sizing, risk bands).
+
+## 2026-12-06 — World-model preparation plan
+- Owner's goal: a model that reads real-world data (human needs, industry movement, news) to predict market direction.
+- dev_plan/12_WORLD_MODEL_PREP.md: evaluation clocks (language-model hindsight leak: text claims only after the
+  reader's cutoff), on-disk inventory (F&O files 2010-2026 enable an implied-vol test with no download), Tier 1-3
+  candidate sources with timestamps, design, prep steps P1-P6, and the owner's open decisions. Nothing downloaded.
+
+## 2026-12-06 — Sources approved (D-50) and vault split
+- Approved: GST, FADA, Grid-India power demand, MoSPI IIP / CPI, RBI sector credit; company filings + transcripts and
+  GDELT. Not Google Trends. Language-model reading: pilot only, up to US$10.
+- Vault split in code (eval/folds.py, `LIVE_START` 2026-07-01, `allow_live`; tests/test_final_model.py): Jan-Jun 2026
+  sealed for the final numeric gate, Jul 2026 on is the live window. Full suite passes.
+- Access check (dev_plan/12 section 7): GST, RBI, GDELT, NSE / BSE RSS fine; FADA and Grid-India need another route;
+  MoSPI needs an owner-registered account.
+
+## 2026-12-06 — Filings collection started (D-50)
+- `data/filings.py` + `python -m marketcast filings poll|pdfs|loop` (tests/test_filings.py): polls NSE's official
+  announcements RSS (archive file, not /api/), stores every item append-only with its dissemination time
+  (DATA/raw/filings/nse_rss.parquet), logs each poll with a gap flag, downloads attachments of MC500 companies (paced 1/s).
+- First poll 2026-12-06 18:49 IST: 73 items (Saturday; 47 are fund NAV notices), 1 MC500 attachment.
+- Running as a loop every 180 s from this session; it stops if the PC sleeps or restarts.
+- 2026-12-06 19:31 IST: collection moved to the Windows scheduled task "MarketCast filings" (owner approved): runs
+  scripts/filings_service.py with pythonw (no window) at logon and is re-checked hourly; one instance (task setting and
+  a process lock, tested); no stored password, never wakes the PC. Log: DATA/raw/filings/loop.log.

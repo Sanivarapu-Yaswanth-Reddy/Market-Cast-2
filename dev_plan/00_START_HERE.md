@@ -47,7 +47,7 @@ These come from the doc. Breaking any of them makes every later result worthless
 3. **Survivorship-inclusive.** Delisted, merged and suspended companies stay in the universe up to their exit, with a terminal return.
 4. **Raw is immutable.** Never edit `data/raw/`. Every derived table is rebuilt by code from raw.
 5. **Walk-forward only.** No random splits. Purge 20 trading days and embargo 20 more around every boundary. Labels (trend, drawdown) are built inside each fold.
-6. **The vault is sealed.** Calendar 2026 (from 2026-01-01) is the final holdout. Nothing reads it until the Phase 4 gate is signed off, and then exactly once per model version. Log every opening in `reports/vault_log.md`.
+6. **The vault is sealed.** 2026-01-01 to 2026-06-30 is the final holdout (split by D-50, 2026-12-06: from 2026-07-01 is the live window for the forecast ledger and text features, opened only with `allow_live`). Nothing reads it until the Phase 4 gate is signed off, and then exactly once per model version. Log every opening in `reports/vault_log.md`.
 7. **Held-out stocks stay held out.** The 20 named companies in `heldout_named_20.csv` (one or two per NSE industry, large to small caps), plus a stratified top-up to 15% of companies (rule in `05_EVALUATION_HARNESS.md` §3), never enter any training batch, feature normalizer, graph statistic fit or training-time market aggregate.
 8. **Harness before model.** Phase 2 (all baselines scored) must finish before any neural model trains.
 9. **Log every run.** Every training or evaluation run gets a run id, config hash, git commit, data snapshot hash and metrics in the experiment log. The run count feeds multiple-testing corrections.

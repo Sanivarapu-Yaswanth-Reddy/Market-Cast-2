@@ -23,9 +23,13 @@ HELD-OUT COMPANIES (configs/heldout_companies.txt)
     bucket = (sector, size tercile by lifetime median traded value); inside a bucket order by sha256(key) and
     hold out round(15% * bucket size) minus the named ones already in it. Deterministic, no RNG.
 
-VAULT (00 rule 6): any decision date >= 2026-01-01 is refused by `assert_not_vault` unless the caller passes
-    allow_vault=True, which appends a line to reports/vault_log.md. Data BUILDERS may process 2026 rows (they
-    must, to keep tables current); models, baselines and scorers go through `split_rows`, which enforces this.
+VAULT (00 rule 6, split by D-50 on 2026-12-06): decision dates in [2026-01-01, 2026-07-01) are the SEALED half,
+    refused by `assert_not_vault` unless the caller passes allow_vault=True (final numeric gate only; appends a line
+    to reports/vault_log.md). Decision dates >= 2026-07-01 are the LIVE window (live forecast ledger and the clean
+    text-feature window after the reader's June-2026 cutoff): refused unless the caller passes allow_live=True.
+    A live-window forecast may read sealed-half prices as INPUT history; it never forecasts or scores a sealed date.
+    Data BUILDERS may process 2026 rows (they must, to keep tables current); models, baselines and scorers go
+    through `split_rows`, which enforces this.
 """
 from __future__ import annotations
 
@@ -42,6 +46,7 @@ log = get_logger("eval.folds")
 H, E = 20, 20
 LONG_LAYOUT_MIN_H = 64          # horizons above this use the val V / test V+2 layout (D-37)
 VAULT_START = pd.Timestamp("2026-01-01")
+LIVE_START = pd.Timestamp("2026-07-01")      # D-50: end of the sealed half, start of the live window
 FOLDS_PATH = CONFIGS / "folds.yaml"
 HELDOUT_PATH = CONFIGS / "heldout_companies.txt"
 FAST_FOLDS = ["F2", "F4", "F6", "F8"]
@@ -69,10 +74,16 @@ def load_folds() -> dict:
     return load_yaml(FOLDS_PATH) if FOLDS_PATH.exists() else default_folds()
 
 
-def assert_not_vault(dates, allow_vault: bool = False, who: str = "") -> None:
-    """Refuse decision dates inside the vault unless explicitly opened (and then log the opening)."""
+def assert_not_vault(dates, allow_vault: bool = False, who: str = "", allow_live: bool = False) -> None:
+    """Refuse decision dates in the sealed half unless explicitly opened (and then log the opening), and dates in the
+    live window unless the caller is live / text-window work (allow_live)."""
     d = pd.DatetimeIndex(dates)
-    if len(d) and d.max() >= VAULT_START:
+    if len(d) and not allow_live and d.max() >= LIVE_START:
+        raise PermissionError(f"decision dates up to {d.max().date()} are in the live window (>= {LIVE_START.date()}); "
+                              "only the live ledger and text-window evaluation may use them (allow_live=True, D-50).")
+    sealed = d[(d >= VAULT_START) & (d < LIVE_START)]
+    if len(sealed):
+        d = sealed
         if not allow_vault:
             raise PermissionError(f"decision dates up to {d.max().date()} are inside the sealed vault (>= {VAULT_START.date()}); "
                                   "00 rule 6. Pass allow_vault=True only after the G4 gate is signed off.")

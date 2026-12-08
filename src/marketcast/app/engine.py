@@ -41,6 +41,8 @@ from marketcast.util import get_logger
 log = get_logger("app")
 FIRST_DATE = pd.Timestamp("2017-01-01")          # first walk-forward test year (05 §1)
 FAN_Q = (0.05, 0.25, 0.5, 0.75, 0.95)
+VOL_H = (1, 2, 3, 7, 14, 20)                     # volatility-tab horizons, in trading sessions (20 ~ one month)
+VOL_LABEL = {1: "1 session", 2: "2 sessions", 3: "3 sessions", 7: "7 sessions", 14: "14 sessions", 20: "1 month (20 sessions)"}
 CACHE_SIZE = 6
 DIAGNOSTIC = ("overfit", "bench")      # run-name prefixes of diagnostic runs: logged, but not offered in the dashboard
 
@@ -234,6 +236,53 @@ class Engine:
                              "abn_p50": _f(r.abn_p50, 4), "abn_p95": _f(r.abn_p95, 4)} for r in sec.itertuples()],
                 "info": {**sc["info"], "n_stocks": int(len(cols)), "n_paths": int(ell.shape[0]), "horizon": horizon,
                          "realised_days": len(realised) - 1}}
+
+    # ------------------------------------------------------------------ volatility, every session
+    def volatility(self, start: str = "", end: str = "", n_paths: int = 128) -> dict:
+        """Forecast vs realised volatility of the market portfolio, for every session from `start` to `end`.
+
+        For each decision date the B1 scenario paths give a forecast distribution of the market's h-session log
+        return; the forecast volatility is the standard deviation of that return over the paths (percent). The
+        realised counterpart is the same portfolio's actual h-session log return, with the same weights.
+        Horizons are trading sessions, and every horizon is read off the same daily paths (no retraining).
+        Only B1 is used here: a generative run needs a CPU roll-out per date, too slow for every session.
+        """
+        Hm = max(VOL_H)
+        last = self.vault_row - 1 - Hm                       # the realised window must end inside the non-vault range
+        r0 = self.snap_row(start) if start else int(self.dates.searchsorted(FIRST_DATE, "left"))
+        r1 = min(self.snap_row(end) if end else last, last)
+        if r1 < r0:
+            raise ValueError("empty date range")
+        days, fc, re = [], {h: [] for h in VOL_H}, {h: [] for h in VOL_H}
+        for row in range(r0, r1 + 1):
+            with self._lock:
+                sc = self._paths("B1", row, int(n_paths))
+            cols = sc["cols"]
+            ell = sc["ell"][:, :Hm].astype(np.float64)       # [M, Hm, N] stock log returns
+            sig_w = np.nan_to_num(np.asarray(self.panel["med_turn60"][row, cols], dtype=float)) + 1.0
+            w = sig_w / sig_w.sum()
+            fut = np.nan_to_num(np.asarray(self.panel["ell"][row + 1: row + Hm + 1][:, cols], dtype=float))   # [Hm, N]
+            days.append(str(self.dates[row].date()))
+            for h in VOL_H:
+                pred = np.log1p((np.expm1(ell[:, :h].sum(axis=1)) * w).sum(axis=-1))       # [M] market h-session log return
+                fc[h].append(float(pred.std()) * 100)
+                re[h].append(float(np.log1p((np.expm1(fut[:h].sum(axis=0)) * w).sum())) * 100)
+        summary = {}
+        for h in VOL_H:
+            f, r = np.asarray(fc[h]), np.asarray(re[h])
+            summary[str(h)] = {"label": VOL_LABEL[h], "mean_forecast": _f(f.mean(), 4),
+                               "mean_forecast_ann": _f(f.mean() * np.sqrt(252 / h), 4),
+                               "realised_rms": _f(np.sqrt((r ** 2).mean()), 4),
+                               "ratio": _f(np.sqrt((r ** 2).mean()) / np.sqrt((f ** 2).mean()), 4),
+                               "cover90": _f((np.abs(r) <= 1.645 * f).mean(), 4)}
+        return {"days": days, "horizons": list(VOL_H), "labels": {str(h): VOL_LABEL[h] for h in VOL_H},
+                "fc": {str(h): [_f(v, 4) for v in fc[h]] for h in VOL_H},
+                "re": {str(h): [_f(v, 4) for v in re[h]] for h in VOL_H},
+                "summary": summary,
+                "info": {"source": "B1", "n_paths": int(n_paths), "first": days[0] if days else None, "last": days[-1] if days else None,
+                         "note": "forecast = std of the h-session market log return over the scenario paths (%); "
+                                 "realised = the market's actual h-session log return (%); cover90 = share of realised returns "
+                                 "within +-1.645 forecast std (0.90 if calibrated, assumes a zero-mean normal)."}}
 
     # ------------------------------------------------------------------ training runs and scores
     def runs(self) -> list[dict]:

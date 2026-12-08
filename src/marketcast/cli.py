@@ -149,6 +149,10 @@ def build_parser() -> argparse.ArgumentParser:
     ni.add_argument("--skip-intraday", action="store_true")
     it = sub.add_parser("intraday", help="D-45 daily summaries of the Angel One 15-minute bars")
     it.add_argument("action", choices=["build"])
+    fi = sub.add_parser("filings", help="D-50 company filings from NSE's announcements RSS (poll / pdfs / loop)")
+    fi.add_argument("action", choices=["poll", "pdfs", "loop"])
+    fi.add_argument("--limit", type=int, default=None)
+    fi.add_argument("--every", type=int, default=300, help="loop: seconds between polls")
     sub.add_parser("env", help="environment report (scripts/check_env.py)")
     sub.add_parser("status", help="plan status (dev_plan/plan_status.py --next)")
     return ap
@@ -261,6 +265,10 @@ def main(argv: list[str] | None = None) -> int:
 
         print(f"built {build()}")
         return 0
+    if g == "filings":
+        from marketcast.data.filings import main as fm
+
+        return fm(a.action, a.limit, a.every)
     if g == "env":
         return _run_script("check_env.py", [])
     if g == "status":

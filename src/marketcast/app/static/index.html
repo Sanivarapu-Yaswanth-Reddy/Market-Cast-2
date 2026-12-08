@@ -2,14 +2,29 @@
 <!--
   MarketCast research dashboard (single file, no external assets; served by marketcast/app/server.py).
 
-  STRUCTURE     filter row (scenario source, date, horizon, paths)  ->  four tabs:
-                Portfolio risk | Market and sectors | Model scores | Training
+  STRUCTURE     filter row (scenario source, date, horizon, scenarios)  ->  five tabs:
+                Portfolio risk | Market and sectors | Volatility | Model scores | Training
   DATA          every number comes from /api/* (app/engine.py). This page only draws; it computes nothing
-                except chart geometry. Text is inserted with textContent / esc(), never raw HTML from data.
-  CHARTS        hand-built SVG. Colour roles are CSS variables (light + dark), following the dataviz palette:
-                sequential blue for the outcome fan, blue/gray/red diverging for up/sideways/down,
-                orange (categorical slot 2) for "what actually happened". Each chart has a hover readout and a
-                table next to it, so nothing depends on colour alone.
+                except chart geometry and plain-language summaries of numbers it was given.
+                Text is inserted with textContent / esc(), never raw HTML from data.
+
+  DESIGN RULES  (Apple HIG principles, applied to charts)
+    purpose         every card asks one question (its title), answers it in one sentence from the live numbers,
+                    then shows the chart as the evidence. No chart without a question.
+    agency          the reader drives: horizon segmented controls, date presets, scrubbing by pointer or arrow
+                    keys, click a calibration row to open that horizon. Nothing changes without an action.
+    responsibility  uncertainty is always drawn (bands, not single lines); caveats sit next to the number they
+                    qualify (baseline only, in-sample, overlapping windows, small samples); never a buy/sell call.
+    familiarity     one colour language on every tab: blue = the forecast / scenarios, orange = what actually
+                    happened. Scrubbing a line updates the readout above it, like a stock chart on a phone.
+    flexibility     light and dark (each validated with the dataviz palette script), keyboard access, narrow
+                    screens, reduced motion; every chart has a "Show the numbers" table twin.
+    simplicity      one answer up front, detail behind "How to read this"; one horizon at a time by default,
+                    all six as small multiples on request.
+    craft           2px lines, hairline grids, 2px surface gaps, direct labels at line ends with collision
+                    nudging, readouts that never cover the data.
+    delight         live worked examples in the reading guides use the numbers on screen; the previous chart
+                    stays visible (dimmed) while a new one computes, so nothing flashes.
 -->
 <html lang="en">
 <head>
@@ -20,7 +35,7 @@
   :root {
     color-scheme: light;
     --page: #f9f9f7; --surface: #fcfcfb; --ink: #0b0b0b; --ink2: #52514e; --muted: #898781;
-    --grid: #e1e0d9; --axis: #c3c2b7; --border: rgba(11,11,11,0.10);
+    --grid: #e1e0d9; --axis: #c3c2b7; --border: rgba(11,11,11,0.10); --wash: #efeee9;
     --band-outer: #cde2fb; --band-inner: #86b6ef; --median: #1c5cab; --realised: #eb6834;
     --up: #2a78d6; --flat: #c3c2b7; --down: #e34948; --bar: #2a78d6;
     --good: #006300; --critical: #d03b3b; --accent: #1c5cab;
@@ -29,154 +44,277 @@
     :root {
       color-scheme: dark;
       --page: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink2: #c3c2b7; --muted: #898781;
-      --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,0.10);
-      --band-outer: #104281; --band-inner: #256abf; --median: #9ec5f4; --realised: #d95926;
+      --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,0.10); --wash: #262624;
+      --band-outer: #104281; --band-inner: #256abf; --median: #338ced; --realised: #d95926;
       --up: #3987e5; --flat: #52514e; --down: #e66767; --bar: #3987e5;
       --good: #0ca30c; --critical: #e66767; --accent: #86b6ef;
     }
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  header { padding: 16px 24px 0; }
-  h1 { font-size: 20px; margin: 0; }
-  .sub { color: var(--ink2); margin: 2px 0 0; }
-  main { padding: 12px 24px 40px; max-width: 1280px; }
-  .filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin: 14px 0 6px; }
-  label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--ink2); }
-  select, input, button { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 6px 8px; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { padding: 20px 24px 0; max-width: 1280px; }
+  h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
+  .sub { color: var(--ink2); margin: 2px 0 0; max-width: 820px; }
+  main { padding: 12px 24px 48px; max-width: 1280px; }
+  .filters { display: flex; flex-wrap: wrap; gap: 14px; align-items: end; margin: 16px 0 6px; }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--ink2); }
+  select, input, button { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--axis); border-radius: 8px; padding: 6px 9px; }
   button { cursor: pointer; }
   button.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
   @media (prefers-color-scheme: dark) { button.primary { color: #0b0b0b; } }
   button:disabled { opacity: .55; cursor: progress; }
   button.link { border: 0; background: none; color: var(--accent); padding: 0 4px; }
-  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--axis); margin-top: 10px; }
-  .tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 8px 12px; color: var(--ink2); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* segmented control (familiar from iOS / macOS) */
+  .seg { display: inline-flex; background: var(--wash); border-radius: 9px; padding: 2px; gap: 2px; flex-wrap: wrap; }
+  .seg button { border: 0; background: none; padding: 5px 12px; border-radius: 7px; color: var(--ink2); font-size: 13px; }
+  .seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.14); }
+
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--axis); margin-top: 12px; overflow-x: auto; scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 9px 12px; color: var(--ink2); white-space: nowrap; }
   .tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
   section[role="tabpanel"] { display: none; padding-top: 16px; }
   section[role="tabpanel"].on { display: block; }
   .grid2 { display: grid; grid-template-columns: minmax(280px, 340px) 1fr; gap: 16px; align-items: start; }
   @media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }
-  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin-bottom: 16px; }
-  .card h2 { font-size: 14px; margin: 0 0 2px; }
-  .card .note { color: var(--ink2); font-size: 12px; margin: 0 0 10px; }
-  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
-  .tile { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+  .grid2 > * { min-width: 0; }   /* let a column shrink; wide tables scroll inside their card instead of widening the page */
+  .scroll { overflow-x: auto; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+  .card h2 { font-size: 16px; margin: 0; letter-spacing: -0.005em; }
+  .card .note { color: var(--ink2); font-size: 12px; margin: 2px 0 10px; }
+  .answer { font-size: 15px; margin: 6px 0 12px; max-width: 900px; }
+  .answer .caveat { display: block; color: var(--ink2); font-size: 13px; margin-top: 2px; }
+  .readout { font-size: 13px; color: var(--ink2); min-height: 21px; margin: 2px 0 4px; font-variant-numeric: tabular-nums; }
+  .readout strong { color: var(--ink); }
+  details { margin-top: 10px; }
+  details > summary { cursor: pointer; color: var(--accent); font-size: 13px; list-style: none; display: inline-flex; align-items: center; gap: 6px; }
+  details > summary::-webkit-details-marker { display: none; }
+  details > summary::before { content: "›"; display: inline-block; transition: transform .15s; font-weight: 700; }
+  details[open] > summary::before { transform: rotate(90deg); }
+  details .body { color: var(--ink2); font-size: 13px; max-width: 860px; padding: 6px 0 0 14px; }
+  details .body p { margin: 0 0 8px; }
+  details .body strong { color: var(--ink); }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .tiles.c3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tiles.c4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  @media (max-width: 760px) { .tiles.c3, .tiles.c4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .tile .v { white-space: nowrap; }
+  .tile { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
   .tile .k { color: var(--ink2); font-size: 12px; }
-  .tile .v { font-size: 26px; font-weight: 600; margin-top: 2px; }
+  .tile .v { font-size: 26px; font-weight: 600; margin-top: 2px; letter-spacing: -0.01em; }
   .tile .d { color: var(--muted); font-size: 12px; }
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--grid); }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--grid); }
   th { color: var(--ink2); font-weight: 600; font-size: 12px; }
+  th[title] { cursor: help; text-decoration: underline dotted var(--axis); text-underline-offset: 3px; }
   td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
   .scroll { max-height: 360px; overflow: auto; }
   .msg { padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); margin: 10px 0; }
   .msg.err { border-color: var(--critical); }
   .msg.warn { border-left: 4px solid var(--realised); }
-  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--ink2); margin: 4px 0 6px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--ink2); margin: 6px 0 4px; }
   .sw { display: inline-block; width: 14px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
   .sw.line { height: 0; border-top: 2px solid; width: 16px; vertical-align: 3px; border-radius: 0; }
-  svg { display: block; width: 100%; height: auto; }
+  .sw.dot { width: 9px; height: 9px; border-radius: 50%; vertical-align: 0; }
+  svg { display: block; width: 100%; height: auto; overflow: visible; }
   svg text { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
-  .tip { position: fixed; pointer-events: none; background: var(--surface); color: var(--ink); border: 1px solid var(--axis); border-radius: 6px;
-         padding: 6px 8px; font-size: 12px; box-shadow: 0 2px 8px rgba(0,0,0,.15); display: none; z-index: 5; white-space: nowrap; }
-  .row { display: flex; gap: 8px; align-items: center; }
+  svg text.lab { fill: var(--ink2); }
+  .chart { border-radius: 6px; }
+  .chart:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+  .tip { position: fixed; pointer-events: none; background: var(--surface); color: var(--ink); border: 1px solid var(--axis); border-radius: 8px;
+         padding: 6px 9px; font-size: 12px; box-shadow: 0 2px 10px rgba(0,0,0,.15); display: none; z-index: 5; white-space: nowrap; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .hold-list td { padding: 3px 6px; }
   .small { font-size: 12px; color: var(--ink2); }
-  .pill { display: inline-block; font-size: 11px; padding: 1px 7px; border: 1px solid var(--axis); border-radius: 999px; color: var(--ink2); }
+  .pill { display: inline-block; font-size: 11px; padding: 1px 8px; border: 1px solid var(--axis); border-radius: 999px; color: var(--ink2); font-weight: 400; vertical-align: 2px; }
+  .stale { opacity: .45; transition: opacity .2s; }
+  .multiples { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+  .mini { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px 6px; cursor: pointer; background: var(--surface); text-align: left; color: var(--ink); }
+  .mini:hover { border-color: var(--axis); }
+  .mini .t { font-weight: 600; font-size: 13px; }
+  .mini .s { font-size: 12px; color: var(--ink2); }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
 <body>
 <header>
   <h1>MarketCast</h1>
-  <p class="sub">Scenario viewer for Indian equities. Internal research only: ranges and odds from simulated paths, never buy or sell calls.</p>
+  <p class="sub">A scenario viewer for Indian equities. It simulates hundreds of possible futures and shows the spread, like a weather
+    forecast shows a chance of rain. Internal research only: ranges and odds, never buy or sell calls.</p>
 </header>
 <main>
-  <!-- One filter row for the whole page: every tab reads the same scenario set. -->
+  <!-- One filter row for the whole page: every tab that reads scenarios reads the same set. -->
   <div class="filters">
     <label>Scenario source <select id="source"></select></label>
     <label>Decision date <input type="date" id="date"></label>
-    <label>Horizon (trading days) <select id="horizon"></select></label>
+    <label>Look ahead (trading days) <span class="seg" id="horizon" role="group" aria-label="Look-ahead horizon"></span></label>
     <label>Scenarios <select id="paths"></select></label>
     <button class="primary" id="run">Run scenarios</button>
     <span class="small" id="status" role="status"></span>
+  </div>
+  <div class="legend" aria-label="Colour key used on every tab">
+    <span><span class="sw" style="background:var(--band-inner)"></span>blue: the forecast (simulated scenarios)</span>
+    <span><span class="sw" style="background:var(--realised)"></span>orange: what actually happened</span>
   </div>
   <div id="notice"></div>
 
   <div class="tabs" role="tablist">
     <button role="tab" aria-selected="true" data-tab="portfolio">Portfolio risk</button>
     <button role="tab" aria-selected="false" data-tab="market">Market and sectors</button>
+    <button role="tab" aria-selected="false" data-tab="volatility">Volatility</button>
     <button role="tab" aria-selected="false" data-tab="scores">Model scores</button>
     <button role="tab" aria-selected="false" data-tab="training">Training</button>
   </div>
 
+  <!-- ============================================================ portfolio -->
   <section role="tabpanel" id="tab-portfolio" class="on">
     <div class="grid2">
       <div>
         <div class="card">
-          <h2>Portfolio</h2>
-          <p class="note">Leave empty to use the whole market, weighted by traded value. Weights are rescaled to 100%.</p>
+          <h2>Your portfolio</h2>
+          <p class="note">Leave it empty to follow the whole market, weighted by traded value. Weights are rescaled to 100%.</p>
           <div class="row">
-            <input id="pick" list="companies" placeholder="Type a symbol or name" style="flex:1" aria-label="Company">
-            <input id="wt" type="number" min="0" step="1" value="10" style="width:70px" aria-label="Weight in percent">
+            <input id="pick" list="companies" placeholder="Type a symbol or name" style="flex:1;min-width:140px" aria-label="Company">
+            <input id="wt" type="number" min="0" step="1" value="10" style="width:72px" aria-label="Weight in percent">
             <button id="add">Add</button>
           </div>
           <datalist id="companies"></datalist>
           <p class="small" style="margin:8px 0 4px">
-            <button class="link" id="preset10">Top 10 equal weight</button> ·
-            <button class="link" id="preset30">Top 30 equal weight</button> ·
+            <button class="link" id="preset10">Top 10, equal weight</button> ·
+            <button class="link" id="preset30">Top 30, equal weight</button> ·
             <button class="link" id="clear">Clear</button>
           </p>
           <div class="scroll" style="max-height:300px"><table class="hold-list"><tbody id="holdings"></tbody></table></div>
           <p class="small" id="holdsum"></p>
         </div>
       </div>
-      <div>
-        <div class="tiles" id="tiles"></div>
+      <div id="portfolio-out">
+        <div class="tiles c3" id="tiles"></div>
         <div class="card">
-          <h2 id="fan-title">Range of outcomes</h2>
-          <p class="note" id="sentence">Choose a date and press “Run scenarios”.</p>
+          <h2 id="fan-title">Where could this portfolio be?</h2>
+          <p class="answer" id="fan-answer">Choose a date and press “Run scenarios”.</p>
+          <div class="readout" id="fan-readout" aria-live="polite"></div>
+          <div id="fan" class="chart" tabindex="0" aria-label="Outcome fan. Use the left and right arrow keys to move through the days."></div>
           <div class="legend">
-            <span><span class="sw" style="background:var(--band-outer)"></span>5% to 95% of scenarios</span>
-            <span><span class="sw" style="background:var(--band-inner)"></span>25% to 75%</span>
-            <span><span class="sw line" style="border-color:var(--median)"></span>median scenario</span>
+            <span><span class="sw" style="background:var(--band-outer)"></span>9 in 10 scenarios</span>
+            <span><span class="sw" style="background:var(--band-inner)"></span>middle half</span>
+            <span><span class="sw line" style="border-color:var(--median)"></span>middle scenario</span>
             <span><span class="sw line" style="border-color:var(--realised)"></span>what actually happened</span>
           </div>
-          <div id="fan"></div>
+          <details><summary>How to read this</summary><div class="body" id="fan-how"></div></details>
+          <details><summary>Show the numbers</summary><div class="body"><div class="scroll"><table id="fan-table"></table></div></div></details>
         </div>
         <div class="card">
-          <h2>Holdings</h2>
-          <p class="note">Simulated range of each holding over the horizon and its share of the portfolio's worst-5% loss. Largest 60 shown.</p>
+          <h2>Which holdings carry the risk?</h2>
+          <p class="answer" id="hold-answer"></p>
           <div class="scroll"><table id="htable"></table></div>
+          <details><summary>How to read this</summary><div class="body">
+            <p><strong>5% / middle / 95%</strong>: the simulated return of each holding on its own over the look-ahead. 1 in 20 scenarios
+              ends below the 5% figure and 1 in 20 above the 95% figure.</p>
+            <p><strong>Share of the bad case</strong>: how much of the portfolio's loss in its worst 1 in 20 scenarios comes from this
+              holding. A holding with a small weight can still carry a large share if it tends to fall together with the rest.</p>
+            <p>The largest 60 holdings are shown.</p></div></details>
         </div>
       </div>
     </div>
   </section>
 
+  <!-- ============================================================ market -->
   <section role="tabpanel" id="tab-market">
-    <div class="tiles" id="mtiles"></div>
-    <div class="card">
-      <h2>Market trend odds</h2>
-      <p class="note">Share of scenarios in which the market ends more than half a typical move down, within it, or above it.</p>
-      <div id="trend"></div>
-    </div>
-    <div class="card">
-      <h2>Sectors most exposed</h2>
-      <p class="note">Chance that a sector is among the three worst performers relative to the market over the horizon. Sectors with only a few member companies swing more, so they tend to rank high here and among the best three as well.</p>
-      <div id="sectors"></div>
-      <div class="scroll" style="margin-top:10px"><table id="stable"></table></div>
+    <div id="market-out">
+      <div class="tiles c4" id="mtiles"></div>
+      <div class="card">
+        <h2>Which way is the market likely to go?</h2>
+        <p class="answer" id="trend-answer"></p>
+        <div id="trend"></div>
+        <details><summary>How to read this</summary><div class="body" id="trend-how"></div></details>
+      </div>
+      <div class="card">
+        <h2>Which sectors are most exposed?</h2>
+        <p class="answer" id="sector-answer"></p>
+        <div id="sectors"></div>
+        <div class="legend">
+          <span><span class="sw" style="background:var(--bar)"></span>chance of finishing among the three weakest sectors, relative to the market</span>
+          <span><span class="sw line" style="border-color:var(--ink2)"></span>what that chance would be if every sector were alike</span>
+        </div>
+        <details><summary>How to read this</summary><div class="body" id="sector-how"></div></details>
+        <details><summary>Show the numbers</summary><div class="body"><div class="scroll"><table id="stable"></table></div></div></details>
+      </div>
     </div>
   </section>
 
+  <!-- ============================================================ volatility -->
+  <section role="tabpanel" id="tab-volatility">
+    <div class="card">
+      <div class="row" style="justify-content:space-between;align-items:start">
+        <div>
+          <h2>How big were the market's moves, and did the forecast see them coming?</h2>
+          <p class="note">Market portfolio, every trading session. Forecasts come from the B1 baseline scenarios.</p>
+        </div>
+        <span class="seg" id="vol-view" role="group" aria-label="View"></span>
+      </div>
+      <div class="row" style="gap:14px;align-items:end;margin:6px 0 4px">
+        <label>Move over <span class="seg" id="vol-h" role="group" aria-label="Horizon"></span></label>
+        <label>Period <span class="seg" id="vol-preset" role="group" aria-label="Period"></span></label>
+        <label>From <input type="date" id="vol-from"></label>
+        <label>To <input type="date" id="vol-to"></label>
+        <button id="vol-go">Draw</button>
+        <span class="small" id="vol-status" role="status"></span>
+      </div>
+      <p class="answer" id="vol-answer"></p>
+      <div id="vol-one">
+        <div class="readout" id="vol-readout" aria-live="polite"></div>
+        <div id="vol-chart" class="chart" tabindex="0" aria-label="Volatility band chart. Use the left and right arrow keys to move through the sessions."></div>
+      </div>
+      <div id="vol-all" class="multiples" hidden></div>
+      <div class="legend">
+        <span><span class="sw" style="background:var(--band-outer)"></span>forecast band: where 9 in 10 moves were expected to land</span>
+        <span><span class="sw dot" style="background:var(--realised);opacity:.5"></span>actual move, inside the band</span>
+        <span><span class="sw dot" style="background:var(--realised);box-shadow:0 0 0 2px var(--surface),0 0 0 3px var(--realised)"></span>actual move, outside the band (a surprise)</span>
+      </div>
+      <details><summary>How to read this</summary><div class="body" id="vol-how"></div></details>
+      <details><summary>Show the numbers</summary><div class="body"><div class="scroll"><table id="vol-days"></table></div></div></details>
+    </div>
+    <div class="card">
+      <h2>Which horizons does the forecast get right?</h2>
+      <p class="answer" id="cal-answer"></p>
+      <div id="cal-chart"></div>
+      <div class="legend">
+        <span><span class="sw dot" style="background:var(--median)"></span>share of actual moves inside the forecast band</span>
+        <span><span class="sw" style="background:var(--wash);border:1px solid var(--grid)"></span>about right (87% to 93%)</span>
+      </div>
+      <details><summary>How to read this</summary><div class="body">
+        <p>An honest forecast band that is meant to hold 9 in 10 moves should hold about <strong>90%</strong> of them. Below that, the
+          forecast was <strong>too narrow</strong>: big moves came more often than it allowed for. Above, it was <strong>too wide</strong>:
+          more cautious than it needed to be.</p>
+        <p><strong>Ratio</strong> compares the typical size of the actual moves with the typical size the forecast expected. 1.00 means
+          the two match; 1.20 means moves were 20% bigger than forecast.</p>
+        <p>Click a row to open that horizon in the chart above.</p></div></details>
+      <details><summary>Show the numbers</summary><div class="body"><div class="scroll"><table id="vol-table"></table></div></div></details>
+    </div>
+  </section>
+
+  <!-- ============================================================ scores -->
   <section role="tabpanel" id="tab-scores">
     <div class="card">
-      <h2>Scores so far</h2>
-      <p class="note">Mean over every date scored to date. CRPS and QLIKE: lower is better. “Inside 90%” should be near 90%; “below 5% level” near 5%. A model is only comparable with a baseline on the same split and folds.</p>
+      <h2>How accurate has each model been so far?</h2>
+      <p class="note">Averages over every date scored to date. Compare a model with a baseline only on the same split and folds.</p>
       <div class="scroll" style="max-height:520px"><table id="sctable"></table></div>
+      <details open><summary>What the columns mean</summary><div class="body">
+        <p><strong>CRPS</strong> (lower is better): the error of a forecast that is allowed to be a range. A forecast that puts its weight
+          close to what happened scores low; one that is confidently wrong scores high.</p>
+        <p><strong>QLIKE</strong> (lower is better): how well the forecast <em>size</em> of moves (volatility) matched the size that came.</p>
+        <p><strong>Inside 50% / inside 90%</strong>: the share of outcomes that landed inside the forecast's middle half / 9-in-10 range.
+          Honest ranges land near 50% and 90%.</p>
+        <p><strong>Below 5% level</strong>: how often the outcome fell below the forecast's bad-case line. Should be near 5%.</p></div></details>
     </div>
   </section>
 
+  <!-- ============================================================ training -->
   <section role="tabpanel" id="tab-training">
-    <p class="small">Refreshes every 30 seconds while this tab is open.</p>
+    <p class="small">Refreshes every 30 seconds while this tab is open. Lower is better on both charts; the dot marks the best validation score.</p>
     <div id="runs"></div>
   </section>
 </main>
@@ -189,6 +327,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const pct = (x, d = 1) => x == null ? "–" : (100 * x).toFixed(d) + "%";
 const spct = (x, d = 1) => x == null ? "–" : (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(100 * x).toFixed(d) + "%";
+const sp = (v, d = 1) => v == null ? "–" : (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(d) + "%";   // value already in percent
 const num = (x, d = 3) => x == null ? "–" : Number(x).toFixed(d);
 const tip = $("tip");
 function showTip(ev, html) { tip.innerHTML = html; tip.style.display = "block"; const w = tip.offsetWidth;
@@ -208,9 +347,43 @@ function ticks(lo, hi, n = 5) {
   const out = []; for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-12; v += step) out.push(Math.abs(v) < 1e-12 ? 0 : v);
   return out;
 }
+// Segmented control: options [[value, label]], calls onChange(value) on press. Returns a setter.
+function segmented(el, options, value, onChange) {
+  el.innerHTML = options.map(([v, l]) => `<button type="button" data-v="${esc(v)}" aria-pressed="${String(v) === String(value)}">${esc(l)}</button>`).join("");
+  const set = v => el.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === String(v)));
+  el.querySelectorAll("button").forEach(b => b.onclick = () => { set(b.dataset.v); onChange(b.dataset.v); });
+  return set;
+}
+// Push direct labels apart so none overlap (items: {y, ...}; returns items with .ly set).
+function spread(items, gap = 12) {
+  const s = [...items].sort((a, b) => a.y - b.y);
+  for (let i = 1; i < s.length; i++) if (s[i].y - s[i - 1].ly < gap) s[i].ly = s[i - 1].ly + gap; else s[i].ly = s[i].y;
+  if (s.length) s[0].ly = Math.min(s[0].ly ?? s[0].y, s[0].y);
+  return items;
+}
+// Scrubbing: pointer over the plot or arrow keys on the focused chart move one index; onIndex(i) redraws the readout.
+function scrub(host, svg, plot, n, x, onIndex, rest) {
+  const cross = svg.querySelector(".cross"); let cur = rest;
+  const go = i => { cur = Math.max(0, Math.min(n - 1, i)); cross.setAttribute("x1", x(cur)); cross.setAttribute("x2", x(cur)); cross.style.display = ""; onIndex(cur); };
+  const hit = svg.querySelector(".hit");
+  hit.addEventListener("pointermove", ev => { const r = svg.getBoundingClientRect(), W = svg.viewBox.baseVal.width;
+    const px = (ev.clientX - r.left) / r.width * W; go(Math.round((px - plot.l) / plot.w * (n - 1))); });
+  hit.addEventListener("pointerleave", () => { cross.style.display = "none"; onIndex(rest); });
+  host.onkeydown = ev => {
+    const step = ev.shiftKey ? 10 : 1, k = ev.key;
+    if (k === "ArrowRight") go(cur + step); else if (k === "ArrowLeft") go(cur - step);
+    else if (k === "Home") go(0); else if (k === "End") go(n - 1); else return;
+    ev.preventDefault();
+  };
+  host.onblur = () => { cross.style.display = "none"; onIndex(rest); };
+  onIndex(rest);
+}
+
+// Draw at the host's real width so 11px text stays 11px on a phone and on a wide screen; fallback when hidden.
+const widthOf = (el, fallback) => Math.max(300, Math.round(el.clientWidth || fallback));
 
 // ---------------------------------------------------------------- state
-let META = null, COMPANIES = [], HOLD = new Map(), LAST = null;   // HOLD: key -> weight (percent)
+let META = null, COMPANIES = [], HOLD = new Map(), LAST = null, HORIZON = 20;   // HOLD: key -> weight (percent)
 
 // ---------------------------------------------------------------- holdings editor
 function renderHoldings() {
@@ -221,17 +394,17 @@ function renderHoldings() {
     sum += w; const c = byKey.get(key);
     const tr = document.createElement("tr");
     tr.innerHTML = `<td><strong>${esc(c ? c.symbol : key)}</strong> <span class="small">${esc(c ? c.sector : "not in universe on this date")}</span></td>
-      <td class="n">${w.toFixed(1)}%</td><td><button class="link" aria-label="Remove">remove</button></td>`;
+      <td class="n">${w.toFixed(1)}%</td><td><button class="link" aria-label="Remove ${esc(c ? c.symbol : key)}">remove</button></td>`;
     tr.querySelector("button").onclick = () => { HOLD.delete(key); renderHoldings(); };
     tb.appendChild(tr);
   }
-  $("holdsum").textContent = HOLD.size ? `${HOLD.size} holdings, weights entered sum to ${sum.toFixed(1)}%` : "No holdings: the market portfolio will be used.";
+  $("holdsum").textContent = HOLD.size ? `${HOLD.size} holdings; the weights you entered add up to ${sum.toFixed(1)}%.` : "No holdings yet: the whole market will be used.";
 }
 function addHolding() {
   const t = $("pick").value.trim().toUpperCase(), w = parseFloat($("wt").value);
   const c = COMPANIES.find(c => c.symbol.toUpperCase() === t.split(" ")[0]) || COMPANIES.find(c => c.name.toUpperCase() === t);
-  if (!c) return notice(`“${$("pick").value}” is not a member of the universe on this date.`, "err");
-  if (!(w > 0)) return notice("Weight must be a positive number.", "err");
+  if (!c) return notice(`“${$("pick").value}” is not in the universe on this date.`, "err");
+  if (!(w > 0)) return notice("The weight must be a positive number.", "err");
   notice(""); HOLD.set(c.key, w); $("pick").value = ""; renderHoldings();
 }
 function preset(n) { HOLD = new Map(COMPANIES.slice(0, n).map(c => [c.key, 100 / n])); renderHoldings(); }
@@ -242,77 +415,102 @@ async function loadCompanies() {
   renderHoldings();
 }
 
-// ---------------------------------------------------------------- charts
-// Outcome fan: two nested bands (sequential blue), median line, realised line; crosshair readout per day.
+// ---------------------------------------------------------------- portfolio fan
+// Two nested bands (sequential blue), the middle scenario, what happened (orange); direct labels at the right end.
 function drawFan(d) {
-  const W = 760, H = 300, m = { l: 48, r: 14, t: 10, b: 28 }, n = d.fan.p50.length;
+  const W = widthOf($("fan"), 760), H = Math.round(Math.min(300, Math.max(220, W * 0.42))), m = { l: 48, r: 62, t: 12, b: 28 }, n = d.fan.p50.length, pw = W - m.l - m.r;
   const all = [...d.fan.p05, ...d.fan.p95, ...d.realised];
   let lo = Math.min(...all), hi = Math.max(...all); const pad = (hi - lo) * 0.06 || 0.01; lo -= pad; hi += pad;
-  const x = i => m.l + (W - m.l - m.r) * i / (n - 1), y = v => m.t + (H - m.t - m.b) * (1 - (v - lo) / (hi - lo));
+  const x = i => m.l + pw * i / (n - 1), y = v => m.t + (H - m.t - m.b) * (1 - (v - lo) / (hi - lo));
   const band = (a, b) => a.map((v, i) => `${x(i)},${y(v)}`).join(" ") + " " + b.map((v, i) => `${x(i)},${y(v)}`).reverse().join(" ");
   const line = a => a.map((v, i) => `${i ? "L" : "M"}${x(i)},${y(v)}`).join("");
   let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Fan of simulated portfolio outcomes by day">`;
-  for (const t of ticks(lo, hi)) s += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(t)}" y2="${y(t)}" stroke="var(--grid)"/><text x="${m.l - 6}" y="${y(t) + 4}" text-anchor="end">${spct(t, 0)}</text>`;
-  s += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(0)}" y2="${y(0)}" stroke="var(--axis)"/>`;
-  const stepX = n > 12 ? 5 : n > 6 ? 2 : 1;
-  for (let i = 0; i < n; i += stepX) s += `<text x="${x(i)}" y="${H - 8}" text-anchor="${i === 0 ? "start" : i === n - 1 ? "end" : "middle"}">${i ? "day " + i : "today"}</text>`;
+  for (const t of ticks(lo, hi)) s += `<line x1="${m.l}" x2="${m.l + pw}" y1="${y(t)}" y2="${y(t)}" stroke="var(--grid)"/><text x="${m.l - 6}" y="${y(t) + 4}" text-anchor="end">${spct(t, 0)}</text>`;
+  s += `<line x1="${m.l}" x2="${m.l + pw}" y1="${y(0)}" y2="${y(0)}" stroke="var(--axis)"/>`;
+  const stepX = n > 12 ? (W < 500 ? 10 : 5) : n > 6 ? 2 : 1;
+  for (let i = 0; i < n; i += stepX) s += `<text x="${x(i)}" y="${H - 8}" text-anchor="${i === 0 ? "start" : "middle"}">${i ? "day " + i : "today"}</text>`;
   s += `<polygon points="${band(d.fan.p05, d.fan.p95)}" fill="var(--band-outer)"/><polygon points="${band(d.fan.p25, d.fan.p75)}" fill="var(--band-inner)"/>`;
   s += `<path d="${line(d.fan.p50)}" fill="none" stroke="var(--median)" stroke-width="2"/>`;
-  if (d.realised.length > 1) s += `<path d="${line(d.realised)}" fill="none" stroke="var(--realised)" stroke-width="2"/>` +
-    `<circle cx="${x(d.realised.length - 1)}" cy="${y(d.realised[d.realised.length - 1])}" r="4" fill="var(--realised)" stroke="var(--surface)" stroke-width="2"/>`;
-  s += `<line id="fan-x" y1="${m.t}" y2="${H - m.b}" stroke="var(--axis)" style="display:none"/><rect id="fan-hit" x="${m.l}" y="${m.t}" width="${W - m.l - m.r}" height="${H - m.t - m.b}" fill="transparent"/></svg>`;
-  $("fan").innerHTML = s;
-  const hit = $("fan-hit"), cross = $("fan-x");
-  hit.onmousemove = ev => {
-    const r = hit.getBoundingClientRect(), i = Math.max(0, Math.min(n - 1, Math.round((ev.clientX - r.left) / r.width * (n - 1))));
-    cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.style.display = "";
-    const real = d.realised[i] != null && i < d.realised.length && i > 0 ? `<br>actual: <strong>${spct(d.realised[i])}</strong>` : "";
-    showTip(ev, `<strong>${i ? "Day " + i : "Today"}</strong> · ${esc(d.days[i])}<br>5% to 95%: ${spct(d.fan.p05[i])} to ${spct(d.fan.p95[i])}<br>25% to 75%: ${spct(d.fan.p25[i])} to ${spct(d.fan.p75[i])}<br>median: <strong>${spct(d.fan.p50[i])}</strong>${real}`);
-  };
-  hit.onmouseleave = () => { cross.style.display = "none"; hideTip(); };
+  const R = d.realised.length;
+  if (R > 1) s += `<path d="${line(d.realised)}" fill="none" stroke="var(--realised)" stroke-width="2"/>` +
+    `<circle cx="${x(R - 1)}" cy="${y(d.realised[R - 1])}" r="4" fill="var(--realised)" stroke="var(--surface)" stroke-width="2"/>`;
+  // direct labels at the end of the fan, nudged apart
+  const L = n - 1, items = [{ y: y(d.fan.p95[L]), t: "95%" }, { y: y(d.fan.p50[L]), t: "middle" }, { y: y(d.fan.p05[L]), t: "5%" }];
+  if (R - 1 === L) items.push({ y: y(d.realised[L]), t: "actual", c: 1 });
+  for (const a of spread(items)) s += `<text class="lab" x="${m.l + pw + 8}" y="${a.ly + 4}"${a.c ? ` style="fill:var(--ink);font-weight:600"` : ""}>${a.t}</text>`;
+  s += `<line class="cross" y1="${m.t}" y2="${H - m.b}" stroke="var(--axis)" style="display:none"/><rect class="hit" x="${m.l}" y="${m.t}" width="${pw}" height="${H - m.t - m.b}" fill="transparent"/></svg>`;
+  const host = $("fan"); host.innerHTML = s;
+  scrub(host, host.querySelector("svg"), { l: m.l, w: pw }, n, x, i => {
+    const real = i > 0 && i < R ? ` · actual <span class="sw dot" style="background:var(--realised)"></span><strong>${spct(d.realised[i])}</strong>` : "";
+    $("fan-readout").innerHTML = `<strong>${i ? "Day " + i : "Today"}</strong> · ${esc(d.days[i])} · middle scenario <strong>${spct(d.fan.p50[i])}</strong> · ` +
+      `9 in 10 between ${spct(d.fan.p05[i])} and ${spct(d.fan.p95[i])}${real}`;
+  }, L);
+  $("fan-table").innerHTML = `<thead><tr><th>Day</th><th>Date</th><th class="n">5%</th><th class="n">25%</th><th class="n">Middle</th><th class="n">75%</th><th class="n">95%</th><th class="n">Actual</th></tr></thead><tbody>` +
+    d.fan.p50.map((_, i) => `<tr><td>${i ? i : "today"}</td><td>${esc(d.days[i])}</td><td class="n">${spct(d.fan.p05[i])}</td><td class="n">${spct(d.fan.p25[i])}</td><td class="n">${spct(d.fan.p50[i])}</td><td class="n">${spct(d.fan.p75[i])}</td><td class="n">${spct(d.fan.p95[i])}</td><td class="n">${i < R ? spct(d.realised[i]) : "–"}</td></tr>`).join("") + "</tbody>";
 }
-// Trend odds: one stacked bar, diverging poles with a neutral middle, labelled directly.
-function drawTrend(t) {
-  const W = 760, H = 64, parts = [["down", "Down", "var(--down)"], ["sideways", "Sideways", "var(--flat)"], ["up", "Up", "var(--up)"]];
-  let x0 = 0, s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Market trend odds">`;
-  for (const [k, name] of parts) {
+// Where did the actual outcome land inside the forecast? (an honest check, not a score)
+function landed(d) {
+  const R = d.realised.length - 1, f = d.fan;
+  if (R < 1) return null;
+  const v = d.realised[R];
+  const where = v >= f.p25[R] && v <= f.p75[R] ? "inside the middle half of scenarios"
+    : v >= f.p05[R] && v <= f.p95[R] ? "inside the 9-in-10 range, outside the middle half"
+    : v < f.p05[R] ? "below the 9-in-10 range (worse than 19 in 20 scenarios)" : "above the 9-in-10 range (better than 19 in 20 scenarios)";
+  return { R, v, where };
+}
+
+// ---------------------------------------------------------------- market trend and sectors
+// Trend odds: one stacked bar, diverging poles with a neutral middle, labelled directly with their thresholds.
+function drawTrend(t, band) {
+  const W = widthOf($("trend"), 760), H = 74, parts = [["down", "Down", "var(--down)", `below −${band.toFixed(1)}%`], ["sideways", "Sideways", "var(--flat)", `within ±${band.toFixed(1)}%`], ["up", "Up", "var(--up)", `above +${band.toFixed(1)}%`]];
+  let x0 = 0, s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Market trend odds: down ${pct(t.down, 0)}, sideways ${pct(t.sideways, 0)}, up ${pct(t.up, 0)}">`;
+  for (const [k, name, col, rule] of parts) {
     const w = t[k] * W, gap = 2;
-    s += `<rect class="seg" data-n="${name}" data-v="${t[k]}" x="${x0 + gap / 2}" y="22" width="${Math.max(w - gap, 0)}" height="26" rx="4" fill="${parts.find(p => p[0] === k)[2]}"/>`;
-    if (w > 70) s += `<text x="${x0 + w / 2}" y="15" text-anchor="middle" style="fill:var(--ink2)">${name} ${pct(t[k], 0)}</text>`;
+    s += `<rect class="seg" data-n="${name}" data-r="${rule}" data-v="${t[k]}" x="${x0 + gap / 2}" y="20" width="${Math.max(w - gap, 0)}" height="26" rx="4" fill="${col}"/>`;
+    if (w > 64) s += `<text class="lab" x="${x0 + w / 2}" y="13" text-anchor="middle">${name} ${pct(t[k], 0)}</text><text x="${x0 + w / 2}" y="62" text-anchor="middle">${rule}</text>`;
     x0 += w;
   }
   $("trend").innerHTML = s + "</svg>";
-  $("trend").querySelectorAll(".seg").forEach(r => { r.onmousemove = ev => showTip(ev, `${r.dataset.n}: <strong>${pct(+r.dataset.v)}</strong> of scenarios`); r.onmouseleave = hideTip; });
+  $("trend").querySelectorAll(".seg").forEach(r => { r.onmousemove = ev => showTip(ev, `${r.dataset.n} (${r.dataset.r}): <strong>${pct(+r.dataset.v)}</strong> of scenarios`); r.onmouseleave = hideTip; });
 }
-// Sector exposure: horizontal bars, one hue (magnitude), value labelled at the bar end.
+// Sector exposure: horizontal bars, one hue, value at the bar end, and the "all sectors alike" reference line.
 function drawSectors(rows) {
-  const W = 760, rh = 24, m = { l: 240, r: 54 }, H = rows.length * rh + 8, max = Math.max(0.01, ...rows.map(r => r.p_worst3));
-  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Chance each sector is among the three worst">`;
+  const W = widthOf($("sectors"), 760), rh = 26, m = { l: Math.min(230, Math.round(W * 0.42)), r: 44, t: 18 }, H = rows.length * rh + m.t + 6, base = Math.min(1, 3 / rows.length);
+  const max = Math.max(0.01, base * 1.1, ...rows.map(r => r.p_worst3)), pw = W - m.l - m.r, X = v => m.l + pw * v / max;
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Chance each sector is among the three weakest">`;
   rows.forEach((r, i) => {
-    const y = 4 + i * rh, w = (W - m.l - m.r) * r.p_worst3 / max;
-    s += `<text x="${m.l - 8}" y="${y + 14}" text-anchor="end" style="fill:var(--ink2)">${esc(r.sector)}</text>` +
-         `<rect class="bar" data-i="${i}" x="${m.l}" y="${y + 3}" width="${Math.max(w, 1)}" height="${rh - 8}" rx="4" fill="var(--bar)"/>` +
-         `<text x="${m.l + w + 6}" y="${y + 14}" style="fill:var(--ink2)">${pct(r.p_worst3, 0)}</text>` +
+    const y = m.t + i * rh, w = pw * r.p_worst3 / max;
+    s += `<text class="lab" x="${m.l - 8}" y="${y + 15}" text-anchor="end">${esc(r.sector)}</text>` +
+         `<rect x="${m.l}" y="${y + 4}" width="${Math.max(w, 1)}" height="${rh - 8}" rx="4" fill="var(--bar)"/>` +
+         `<text class="lab" x="${m.l + w + 6}" y="${y + 15}">${pct(r.p_worst3, 0)}</text>` +
          `<rect class="hit" data-i="${i}" x="0" y="${y}" width="${W}" height="${rh}" fill="transparent"/>`;
   });
+  s += `<line x1="${X(base)}" x2="${X(base)}" y1="${m.t - 2}" y2="${H - 4}" stroke="var(--ink2)" stroke-width="1.5"/>` +
+       `<text class="lab" x="${X(base)}" y="${m.t - 6}" text-anchor="middle">if alike: ${pct(base, 0)}</text>`;
   $("sectors").innerHTML = s + "</svg>";
   $("sectors").querySelectorAll(".hit").forEach(h => { const r = rows[+h.dataset.i];
-    h.onmousemove = ev => showTip(ev, `<strong>${esc(r.sector)}</strong><br>among worst 3: ${pct(r.p_worst3)}<br>among best 3: ${pct(r.p_best3)}<br>vs market, median: ${spct(r.abn_p50)}<br>5% to 95%: ${spct(r.abn_p05)} to ${spct(r.abn_p95)}`);
+    h.onmousemove = ev => showTip(ev, `<strong>${esc(r.sector)}</strong><br>among the 3 weakest: ${pct(r.p_worst3)}<br>among the 3 strongest: ${pct(r.p_best3)}<br>vs market, middle: ${spct(r.abn_p50)}<br>9 in 10: ${spct(r.abn_p05)} to ${spct(r.abn_p95)}`);
     h.onmouseleave = hideTip; });
-  $("stable").innerHTML = `<thead><tr><th>Sector</th><th class="n">Among worst 3</th><th class="n">Among best 3</th><th class="n">vs market, 5%</th><th class="n">median</th><th class="n">95%</th></tr></thead><tbody>` +
+  $("stable").innerHTML = `<thead><tr><th>Sector</th><th class="n">Among 3 weakest</th><th class="n">Among 3 strongest</th><th class="n">vs market, 5%</th><th class="n">middle</th><th class="n">95%</th></tr></thead><tbody>` +
     rows.map(r => `<tr><td>${esc(r.sector)}</td><td class="n">${pct(r.p_worst3)}</td><td class="n">${pct(r.p_best3)}</td><td class="n">${spct(r.abn_p05)}</td><td class="n">${spct(r.abn_p50)}</td><td class="n">${spct(r.abn_p95)}</td></tr>`).join("") + "</tbody>";
+  return base;
 }
-// Small single-series line chart for training curves (one measure per chart: never two y-scales).
-function lineChart(el, pts, label, fmt) {
+
+// ---------------------------------------------------------------- training curves
+// Single-series line chart (one measure per chart: never two y-scales). mark: dot + label on the minimum.
+function lineChart(el, pts, label, fmt, mark) {
+  pts = pts.filter(p => p[1] != null);
   if (!pts.length) { el.innerHTML = `<p class="small">No ${esc(label)} points yet.</p>`; return; }
-  const W = 560, H = 170, m = { l: 52, r: 12, t: 8, b: 24 }, xs = pts.map(p => p[0]), ys = pts.map(p => p[1]).filter(v => v != null);
+  const W = 560, H = 170, m = { l: 52, r: 14, t: 18, b: 24 }, xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
   let lo = Math.min(...ys), hi = Math.max(...ys); const pad = (hi - lo) * 0.08 || 0.01; lo -= pad; hi += pad;
   const x0 = Math.min(...xs), x1 = Math.max(...xs, x0 + 1), x = v => m.l + (W - m.l - m.r) * (v - x0) / (x1 - x0), y = v => m.t + (H - m.t - m.b) * (1 - (v - lo) / (hi - lo));
   let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)} by training step">`;
   for (const t of ticks(lo, hi, 4)) s += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(t)}" y2="${y(t)}" stroke="var(--grid)"/><text x="${m.l - 6}" y="${y(t) + 4}" text-anchor="end">${fmt(t)}</text>`;
   for (const t of ticks(x0, x1, 5)) s += `<text x="${x(t)}" y="${H - 6}" text-anchor="middle">${t}</text>`;
-  s += `<path d="${pts.filter(p => p[1] != null).map((p, i) => `${i ? "L" : "M"}${x(p[0])},${y(p[1])}`).join("")}" fill="none" stroke="var(--median)" stroke-width="2"/>`;
-  if (pts.length <= 40) s += pts.filter(p => p[1] != null).map(p => `<circle cx="${x(p[0])}" cy="${y(p[1])}" r="4" fill="var(--median)" stroke="var(--surface)" stroke-width="2"/>`).join("");
+  s += `<path d="${pts.map((p, i) => `${i ? "L" : "M"}${x(p[0])},${y(p[1])}`).join("")}" fill="none" stroke="var(--median)" stroke-width="2"/>`;
+  if (mark) { const b = pts.reduce((a, c) => c[1] < a[1] ? c : a), bx = x(b[0]);
+    s += `<circle cx="${bx}" cy="${y(b[1])}" r="5" fill="var(--median)" stroke="var(--surface)" stroke-width="2"/>` +
+         `<text class="lab" x="${bx}" y="${y(b[1]) - 9}" text-anchor="${bx > W - 90 ? "end" : bx < m.l + 60 ? "start" : "middle"}">best ${fmt(b[1])}</text>`; }
   s += `<rect class="hit" x="${m.l}" y="${m.t}" width="${W - m.l - m.r}" height="${H - m.t - m.b}" fill="transparent"/></svg>`;
   el.innerHTML = s;
   const hit = el.querySelector(".hit");
@@ -324,41 +522,75 @@ function lineChart(el, pts, label, fmt) {
 // ---------------------------------------------------------------- render one report
 function tile(k, v, d) { return `<div class="tile"><div class="k">${esc(k)}</div><div class="v">${v}</div><div class="d">${esc(d || "")}</div></div>`; }
 function render(d) {
-  LAST = d; const r = d.report, h = r.horizon_days;
+  LAST = d; const r = d.report, h = r.horizon_days, mk = d.market, i = d.info;
   $("tiles").innerHTML =
-    tile("Median outcome", spct(r.outcome_range.p50), `after ${h} trading days`) +
-    tile("9 in 10 scenarios end between", `${spct(r.outcome_range.p05)} … ${spct(r.outcome_range.p95)}`, "5% to 95% of scenarios") +
-    tile("Loss exceeded in 1 of 20", spct(r.var["95"]), "95% value at risk") +
-    tile("Average of the worst 1 in 20", spct(r.es["95"]), "95% expected shortfall") +
-    tile("Chance of being down 5%", pct(r.prob_drawdown["5pct"]), "at any point in the horizon") +
-    tile("Chance of being down 10%", pct(r.prob_drawdown["10pct"]), "at any point in the horizon");
-  $("fan-title").textContent = `Range of outcomes · ${d.label} · from ${r.as_of}`;
-  $("sentence").textContent = d.sentence;
+    tile("Middle scenario", spct(r.outcome_range.p50), `half end higher, half lower, after ${h} days`) +
+    tile("Likely range", `${spct(r.outcome_range.p05)} … ${spct(r.outcome_range.p95)}`, "9 in 10 scenarios end here") +
+    tile("Bad case, 1 in 20", spct(r.var["95"]), "a loss at least this large in the worst 1 in 20") +
+    tile("Average bad case", spct(r.es["95"]), "the average of those worst 1 in 20") +
+    tile("Chance of a 5% dip", pct(r.prob_drawdown["5pct"]), `at any point in the next ${h} days`) +
+    tile("Chance of a 10% dip", pct(r.prob_drawdown["10pct"]), `at any point in the next ${h} days`);
+  $("fan-title").textContent = `Where could ${HOLD.size ? "this portfolio" : "the market portfolio"} be in ${h} trading days?`;
+  const L = landed(d);
+  $("fan-answer").innerHTML = `Most likely around <strong>${spct(r.outcome_range.p50)}</strong>; 9 in 10 of the ${i.n_paths} scenarios end between ` +
+    `<strong>${spct(r.outcome_range.p05)}</strong> and <strong>${spct(r.outcome_range.p95)}</strong>.` +
+    (L ? `<span class="caveat">What actually happened by day ${L.R}: <span class="sw dot" style="background:var(--realised)"></span><strong>${spct(L.v)}</strong>, ${esc(L.where)}.</span>` : "") +
+    `<span class="caveat">${esc(d.label)} · from ${esc(r.as_of)} · source ${esc(i.source)}</span>`;
   drawFan(d);
-  $("htable").innerHTML = `<thead><tr><th>Symbol</th><th>Sector</th><th class="n">Weight</th><th class="n">Volatility (annual)</th><th class="n">5%</th><th class="n">Median</th><th class="n">95%</th><th class="n">Share of worst-5% loss</th></tr></thead><tbody>` +
+  const f = d.fan, mid = Math.round((f.p50.length - 1) / 2);
+  $("fan-how").innerHTML = `<p>Each of the <strong>${i.n_paths}</strong> scenarios is one possible path for the portfolio over the next ${h} trading days.
+    At every day the chart sorts them: the <strong>light band</strong> holds the middle 9 in 10, the <strong>darker band</strong> the middle half,
+    and the line is the scenario in the middle.</p>
+    <p>For example, on day ${mid} half the scenarios are between ${spct(f.p25[mid])} and ${spct(f.p75[mid])}. The fan widens with time because
+    more can happen over more days.</p>
+    <p>If the forecast is honest, the <strong>orange line</strong> should leave the light band about 1 time in 10, and leave the darker band
+    about half the time. One date tells you little; the Model scores tab counts this over thousands.</p>
+    <p>Move across the chart, or focus it and use the arrow keys, to read any day.</p>`;
+  const top = [...d.holdings_table].sort((a, b) => (b.es_share || 0) - (a.es_share || 0))[0];
+  $("hold-answer").innerHTML = top ? `<strong>${esc(top.symbol)}</strong> carries the largest share of the bad case: ${pct(top.es_share)} of the loss in the worst 1 in 20 scenarios, at a weight of ${pct(top.weight)}.` : "";
+  $("htable").innerHTML = `<thead><tr><th>Symbol</th><th>Sector</th><th class="n">Weight</th><th class="n" title="Typical yearly size of this stock's moves">Volatility (yearly)</th><th class="n">5%</th><th class="n">Middle</th><th class="n">95%</th><th class="n" title="Share of the portfolio's average loss in its worst 1 in 20 scenarios">Share of the bad case</th></tr></thead><tbody>` +
     d.holdings_table.map(x => `<tr><td title="${esc(x.name)}"><strong>${esc(x.symbol)}</strong></td><td>${esc(x.sector)}</td><td class="n">${pct(x.weight)}</td><td class="n">${pct(x.vol_ann, 0)}</td><td class="n">${spct(x.p05)}</td><td class="n">${spct(x.p50)}</td><td class="n">${spct(x.p95)}</td><td class="n">${pct(x.es_share)}</td></tr>`).join("") + "</tbody>";
-  const mk = d.market;
-  $("mtiles").innerHTML = tile("Market, median outcome", spct(mk.p50), `after ${h} trading days`) +
-    tile("9 in 10 scenarios end between", `${spct(mk.p05)} … ${spct(mk.p95)}`, "traded-value-weighted MC500") +
-    tile("Chance market is down 5%", pct(mk.drawdown["5pct"]), "at any point in the horizon") +
-    tile("Chance market is down 10%", pct(mk.drawdown["10pct"]), "at any point in the horizon");
-  drawTrend(mk.trend); drawSectors(d.sectors);
-  const i = d.info, bits = [`${i.n_paths} scenarios × ${i.n_stocks} stocks`, `source ${i.source}`, `fold ${i.fold}`];
+
+  // ---- market tab
+  $("mtiles").innerHTML = tile("Market, middle scenario", spct(mk.p50), `after ${h} trading days`) +
+    tile("Market, likely range", `${spct(mk.p05)} … ${spct(mk.p95)}`, "9 in 10 scenarios, MC500 by traded value") +
+    tile("Chance of a 5% dip", pct(mk.drawdown["5pct"]), `at any point in the next ${h} days`) +
+    tile("Chance of a 10% dip", pct(mk.drawdown["10pct"]), `at any point in the next ${h} days`);
+  const band = 100 * 0.5 * (mk.sigma_daily || 0) * Math.sqrt(h);          // the fixed ±0.5 σ √h trend rule (targets/labels.TREND_THRESHOLD)
+  drawTrend(mk.trend, band);
+  const best = [["down", "Down"], ["sideways", "Sideways"], ["up", "Up"]].reduce((a, c) => mk.trend[c[0]] > mk.trend[a[0]] ? c : a);
+  $("trend-answer").innerHTML = `<strong>${best[1]}</strong> is the most likely of the three outcomes, in ${pct(mk.trend[best[0]], 0)} of scenarios.` +
+    `<span class="caveat">Odds, not a call: ${pct(1 - mk.trend[best[0]], 0)} of scenarios go another way.</span>`;
+  $("trend-how").innerHTML = `<p>“Sideways” means the market ends within <strong>±${band.toFixed(1)}%</strong> after ${h} days: half of a typical
+    ${h}-day move at today's volatility (${pct(mk.sigma_daily, 2)} a day). Anything beyond counts as up or down. The threshold moves with
+    volatility, so a calm market needs a smaller move to count as a trend.</p><p>The three shares add up to 100%.</p>`;
+  const base = drawSectors(d.sectors), s0 = d.sectors[0];
+  $("sector-answer").innerHTML = s0 ? `<strong>${esc(s0.sector)}</strong> is the most exposed: in ${pct(s0.p_worst3, 0)} of scenarios it finishes among the three weakest sectors, against ${pct(base, 0)} if every sector were alike.` : "";
+  $("sector-how").innerHTML = `<p>For each scenario, the sectors are ranked by how they did <strong>relative to the market</strong> over ${h} days. A bar is the
+    share of scenarios in which that sector lands in the bottom three. With ${d.sectors.length} sectors, a sector with no special risk would
+    land there ${pct(base, 0)} of the time: the vertical line.</p>
+    <p>Sectors with only a few member companies swing more, so they tend to rank high here <strong>and</strong> among the three strongest.
+    Hover a bar, or open the numbers, to see both.</p>`;
+
+  const bits = [`${i.n_paths} scenarios × ${i.n_stocks} stocks`, `source ${i.source}`, `fold ${i.fold}`];
   if (i.checkpoint_step != null) bits.push(`checkpoint at step ${i.checkpoint_step}`);
   $("status").textContent = bits.join(" · ");
   const warn = [];
   if (i.run_finished === false) warn.push(`This model is still training (checkpoint from step ${i.checkpoint_step}); its scenarios are not final and an early checkpoint shows almost no spread.`);
-  if (i.in_sample) warn.push("This date is inside the model's training period, so the fit to what happened is not evidence of skill.");
+  if (i.in_sample) warn.push("This date is inside the model's training period, so how well it fits what happened is not evidence of skill.");
   if (r.flags.unsupported_assets.length) warn.push(`Not in the universe on this date, left out: ${r.flags.unsupported_assets.join(", ")}.`);
-  if (i.realised_days < h) warn.push(`Actual outcome shown for ${i.realised_days} of ${h} days: the rest falls in the sealed 2026 holdout.`);
+  if (i.realised_days < h) warn.push(`What actually happened is shown for ${i.realised_days} of ${h} days: the rest falls in the sealed 2026 holdout.`);
   notice(warn.join(" "), warn.length ? "warn" : "");
 }
 async function run() {
-  const b = $("run"); b.disabled = true; $("status").textContent = $("source").value === "B1" ? "Simulating…" : "Simulating… rolling a trained model out on this PC takes minutes the first time for a date (fewer scenarios is faster); repeats are instant.";
+  const b = $("run"); b.disabled = true;
+  ["portfolio-out", "market-out"].forEach(id => $(id).classList.add("stale"));
+  $("status").textContent = $("source").value === "B1" ? "Simulating…" : "Simulating… a trained model takes minutes the first time for a date on this PC (fewer scenarios is faster); repeats are instant.";
   try {
     const holdings = Object.fromEntries(HOLD);
-    render(await api("/api/report", { source: $("source").value, date: $("date").value, horizon: +$("horizon").value, n_paths: +$("paths").value, holdings }));
+    render(await api("/api/report", { source: $("source").value, date: $("date").value, horizon: HORIZON, n_paths: +$("paths").value, holdings }));
   } catch (e) { notice(e.message, "err"); $("status").textContent = ""; }
+  ["portfolio-out", "market-out"].forEach(id => $(id).classList.remove("stale"));
   b.disabled = false;
 }
 
@@ -366,7 +598,9 @@ async function run() {
 async function loadScores() {
   const j = await api("/api/scores"), t = $("sctable");
   if (!j.rows.length) { t.innerHTML = `<tbody><tr><td>No score files yet. They appear as baseline runs and model scoring finish.</td></tr></tbody>`; return; }
-  t.innerHTML = `<thead><tr><th>Model</th><th>Split</th><th class="n">Folds</th><th class="n">Dates</th><th class="n">Horizon</th><th>Stocks</th><th class="n">CRPS</th><th class="n">QLIKE</th><th class="n">Inside 50%</th><th class="n">Inside 90%</th><th class="n">Below 5% level</th></tr></thead><tbody>` +
+  t.innerHTML = `<thead><tr><th>Model</th><th>Split</th><th class="n">Folds</th><th class="n">Dates</th><th class="n">Horizon</th><th>Stocks</th>` +
+    `<th class="n" title="Error of a range forecast; lower is better">CRPS</th><th class="n" title="Error of the forecast size of moves; lower is better">QLIKE</th>` +
+    `<th class="n" title="Should be near 50%">Inside 50%</th><th class="n" title="Should be near 90%">Inside 90%</th><th class="n" title="Should be near 5%">Below 5% level</th></tr></thead><tbody>` +
     j.rows.map(r => `<tr><td><strong>${esc(r.model)}</strong></td><td>${esc(r.split)}</td><td class="n">${r.folds}</td><td class="n">${r.dates}</td><td class="n">${r.h}</td><td>${esc(r.stocks)}</td><td class="n">${num(r.crps, 4)}</td><td class="n">${num(r.qlike, 4)}</td><td class="n">${pct(r.in50)}</td><td class="n">${pct(r.in90)}</td><td class="n">${pct(r.hit05)}</td></tr>`).join("") + "</tbody>";
 }
 async function loadRuns() {
@@ -374,9 +608,142 @@ async function loadRuns() {
   if (!j.runs.length) { box.innerHTML = `<div class="msg">No training runs yet.</div>`; return; }
   box.innerHTML = j.runs.map((r, i) => `<div class="card"><h2>${esc(r.run)} <span class="pill">${esc(r.status)}</span></h2>
     <p class="note">fold ${esc(r.fold)} · seed ${r.seed} · ${esc(r.mode || "")} · step ${r.step} of ${r.max_steps ?? "?"} · best validation score ${num(r.best_val, 4)} · last update ${esc(r.last_time || "–")}</p>
-    <div class="grid2" style="grid-template-columns:1fr 1fr"><div><div class="small">Training loss (lower is better)</div><div id="tr${i}"></div></div>
-    <div><div class="small">Validation score (CRPS; lower is better)</div><div id="va${i}"></div></div></div></div>`).join("");
-  j.runs.forEach((r, i) => { lineChart($("tr" + i), r.train, "training loss", v => num(v, 3)); lineChart($("va" + i), r.val, "validation score", v => num(v, 4)); });
+    <div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))"><div><div class="small">Training loss</div><div id="tr${i}"></div></div>
+    <div><div class="small">Validation score (CRPS)</div><div id="va${i}"></div></div></div></div>`).join("");
+  j.runs.forEach((r, i) => { lineChart($("tr" + i), r.train, "training loss", v => num(v, 3)); lineChart($("va" + i), r.val, "validation score", v => num(v, 4), true); });
+}
+
+// ---------------------------------------------------------------- volatility tab
+const VOL_HS = [1, 2, 3, 7, 14, 20];
+const VOL_NAME = { 1: "1 day", 2: "2 days", 3: "3 days", 7: "7 days", 14: "14 days", 20: "1 month" };
+const Z90 = 1.645;                                     // a ±1.645 σ band holds 9 in 10 moves if they are roughly normal
+let VOL = null, VOL_SEL = 1, VOL_VIEW = "one", setVolH = null;
+function verdict(cov) {
+  const d = cov - 0.90;
+  if (Math.abs(d) <= 0.03) return { k: "about right", long: "about right" };
+  return d < 0 ? { k: "too narrow", long: "too narrow: big moves came more often than forecast" }
+               : { k: "too wide", long: "too wide: the forecast was more cautious than needed" };
+}
+// Band chart: ±1.645 σ forecast band around zero, actual moves as dots; surprises (outside) get full colour and a surface ring.
+function bandChart(h, mini, shared) {
+  const n = VOL.days.length, sd = VOL.fc[h], re = VOL.re[h];
+  const W = mini ? 420 : widthOf($("vol-chart"), 960), H = mini ? 150 : Math.round(Math.min(330, Math.max(220, W * 0.36))), m = mini ? { l: 34, r: 6, t: 6, b: 18 } : { l: 48, r: 14, t: 12, b: 26 };
+  const pw = W - m.l - m.r, ph = H - m.t - m.b;
+  const lim = shared || Math.max(0.5, ...sd.map(v => Z90 * v), ...re.map(Math.abs)) * 1.06;
+  const x = i => m.l + (n <= 1 ? 0 : i / (n - 1)) * pw, y = v => m.t + ph / 2 - (v / lim) * (ph / 2);
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Forecast band and actual ${esc(VOL_NAME[h])} market moves">`;
+  for (const t of ticks(-lim, lim, mini ? 4 : 6)) s += `<line x1="${m.l}" x2="${m.l + pw}" y1="${y(t)}" y2="${y(t)}" stroke="var(--grid)"/><text x="${m.l - 5}" y="${y(t) + 4}" text-anchor="end">${sp(t, 0)}</text>`;
+  const up = sd.map((v, i) => `${x(i).toFixed(1)},${y(Z90 * v).toFixed(1)}`), dn = sd.map((v, i) => `${x(i).toFixed(1)},${y(-Z90 * v).toFixed(1)}`).reverse();
+  s += `<polygon points="${up.join(" ")} ${dn.join(" ")}" fill="var(--band-outer)"/>`;
+  s += `<line x1="${m.l}" x2="${m.l + pw}" y1="${y(0)}" y2="${y(0)}" stroke="var(--axis)"/>`;
+  const ks = mini || W < 560 ? [0, 1] : [0, 0.25, 0.5, 0.75, 1];
+  for (const k of ks) { const i = Math.round(k * (n - 1)); s += `<text x="${x(i)}" y="${H - 5}" text-anchor="${k === 0 ? "start" : k === 1 ? "end" : "middle"}">${esc(VOL.days[i])}</text>`; }
+  let inside = "", out = "";
+  re.forEach((v, i) => { const o = Math.abs(v) > Z90 * sd[i], cx = x(i).toFixed(1), cy = y(v).toFixed(1);
+    if (o) out += `<circle cx="${cx}" cy="${cy}" r="${mini ? 2.4 : 3.4}" fill="var(--realised)" stroke="var(--surface)" stroke-width="1.5"/>`;
+    else inside += `<circle cx="${cx}" cy="${cy}" r="${mini ? 1.6 : 2.2}" fill="var(--realised)" fill-opacity=".6"/>`; });
+  s += inside + out;
+  if (!mini) s += `<line class="cross" y1="${m.t}" y2="${m.t + ph}" stroke="var(--ink2)" style="display:none"/><rect class="hit" x="${m.l}" y="${m.t}" width="${pw}" height="${ph}" fill="transparent"/>`;
+  return { svg: s + "</svg>", x, plot: { l: m.l, w: pw }, n };
+}
+function volDraw() {
+  if (!VOL) return;
+  const n = VOL.days.length;
+  if (!n) { $("vol-chart").innerHTML = `<div class="msg">No sessions in this range.</div>`; return; }
+  const h = VOL_SEL, sm = VOL.summary[h], v = verdict(sm.cover90), neff = Math.max(1, Math.round(n / h));
+  $("vol-one").hidden = VOL_VIEW !== "one"; $("vol-all").hidden = VOL_VIEW !== "all";
+  // ---- the one-sentence answer, with its caveat next to it
+  $("vol-answer").innerHTML = VOL_VIEW === "one"
+    ? `Over these ${n} sessions, <strong>${pct(sm.cover90, 0)}</strong> of ${esc(VOL_NAME[h])} moves landed inside the forecast band (aim: 90%), so the forecast was <strong>${esc(v.long)}</strong>. ` +
+      `A typical ${esc(VOL_NAME[h])} move was forecast at ±${sm.mean_forecast.toFixed(1)}% and came in at ±${sm.realised_rms.toFixed(1)}%.` +
+      (h > 1 ? `<span class="caveat">Neighbouring sessions share ${h - 1} of their ${h} days, so these ${n} points are worth only about ${neff} independent ones${neff < 30 ? ": read this loosely" : ""}.</span>` : "") +
+      `<span class="caveat">Forecast from the B1 baseline, not a trained MarketCast model.</span>`
+    : `Each panel is one horizon, all on the same scale. Move from <strong>1 day</strong> to <strong>1 month</strong> and the band widens, because more can happen in more days. Click a panel to open it.`;
+  if (VOL_VIEW === "one") {
+    const c = bandChart(h, false), host = $("vol-chart"); host.innerHTML = c.svg;
+    scrub(host, host.querySelector("svg"), c.plot, n, c.x, i => {
+      const b = Z90 * VOL.fc[h][i], r = VOL.re[h][i], o = Math.abs(r) > b;
+      $("vol-readout").innerHTML = `From <strong>${esc(VOL.days[i])}</strong>, the next ${esc(VOL_NAME[h])}: forecast band <strong>±${b.toFixed(2)}%</strong> · ` +
+        `actual <span class="sw dot" style="background:var(--realised)"></span><strong>${sp(r, 2)}</strong> · ${o ? "<strong>outside the band</strong>" : "inside the band"}`;
+    }, n - 1);
+  } else {
+    // small multiples share one y-scale, so the panels compare honestly
+    const lim = Math.max(...VOL_HS.flatMap(k => [...VOL.fc[k].map(v => Z90 * v), ...VOL.re[k].map(Math.abs)])) * 1.06;
+    $("vol-all").innerHTML = VOL_HS.map(k => { const s = VOL.summary[k]; return `<button class="mini" type="button" data-h="${k}" aria-label="Open ${esc(VOL_NAME[k])}">
+      <div class="t">${esc(VOL_NAME[k])}</div><div class="s">${pct(s.cover90, 0)} inside the band · ${esc(verdict(s.cover90).k)}</div>${bandChart(k, true, lim).svg}</button>`; }).join("");
+    $("vol-all").querySelectorAll(".mini").forEach(b => b.onclick = () => { VOL_SEL = +b.dataset.h; setVolH(VOL_SEL); setVolView("one"); VOL_VIEW = "one"; volDraw(); });
+  }
+  // ---- reading guide with live numbers
+  const ex = n - 1, eb = Z90 * VOL.fc[h][ex];
+  $("vol-how").innerHTML = `<p>Each <strong>dot</strong> is one trading day: how much the market actually moved over the ${esc(VOL_NAME[h])} that followed it.
+    Dots above zero are rises, below are falls.</p>
+    <p>The <strong>blue band</strong> is where the forecast, made that same day, expected 9 in 10 of those moves to land. For example, on
+    ${esc(VOL.days[ex])} it allowed ±${eb.toFixed(1)}%, and the market moved ${sp(VOL.re[h][ex], 1)}. A wider band means the forecast
+    expected a rougher market.</p>
+    <p><strong>Solid dots outside the band</strong> are surprises. An honest forecast has about 1 in 10 of them, spread out. Clusters of
+    surprises mean the forecast was slow to react to a change in the market.</p>
+    <p>Horizons are trading days; 1 month is 20 trading days. Scrub across the chart, or focus it and use the arrow keys (Shift for 10 at a time).</p>`;
+  $("vol-days").innerHTML = `<thead><tr><th>Date</th><th class="n">Forecast band (±)</th><th class="n">Actual move</th><th>Inside?</th></tr></thead><tbody>` +
+    VOL.days.map((d, i) => { const b = Z90 * VOL.fc[h][i], r = VOL.re[h][i]; return `<tr><td>${esc(d)}</td><td class="n">${b.toFixed(2)}%</td><td class="n">${sp(r, 2)}</td><td>${Math.abs(r) > b ? "outside" : "inside"}</td></tr>`; }).join("") + "</tbody>";
+  calDraw();
+}
+// Calibration dot chart: one row per horizon, target line at 90%, "about right" zone shaded; rows open their horizon.
+function calDraw() {
+  const W = widthOf($("cal-chart"), 760), rh = 34, m = { l: 80, r: 44, t: 22 }, H = VOL_HS.length * rh + m.t + 6;
+  const covs = VOL_HS.map(h => VOL.summary[h].cover90), lo = Math.min(0.75, Math.floor((Math.min(...covs) - 0.05) * 20) / 20);
+  const pw = W - m.l - m.r, X = v => m.l + pw * (v - lo) / (1 - lo);
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Share of actual moves inside the forecast band, by horizon">`;
+  s += `<rect x="${X(0.87)}" y="${m.t - 4}" width="${X(0.93) - X(0.87)}" height="${H - m.t}" fill="var(--wash)"/>`;
+  for (const t of ticks(lo, 1, W < 500 ? 3 : 6)) s += `<line x1="${X(t)}" x2="${X(t)}" y1="${m.t - 4}" y2="${H - 2}" stroke="var(--grid)"/><text x="${X(t)}" y="${m.t - 9}" text-anchor="middle">${pct(t, 0)}</text>`;
+  s += `<line x1="${X(0.9)}" x2="${X(0.9)}" y1="${m.t - 4}" y2="${H - 2}" stroke="var(--ink2)" stroke-width="1.5"/>`;
+  VOL_HS.forEach((h, i) => {
+    const y = m.t + i * rh + rh / 2, c = covs[i], sel = h === VOL_SEL;
+    s += `<line x1="${X(0.9)}" x2="${X(c)}" y1="${y}" y2="${y}" stroke="var(--median)" stroke-width="2"/>` +
+         `<circle cx="${X(c)}" cy="${y}" r="${sel ? 7 : 6}" fill="var(--median)" stroke="var(--surface)" stroke-width="2"/>` +
+         `<text class="lab" x="${m.l - 10}" y="${y + 4}" text-anchor="end" style="${sel ? "font-weight:700;fill:var(--ink)" : ""}">${esc(VOL_NAME[h])}</text>` +
+         `<text class="lab" x="${X(c) + (c >= 0.9 ? 12 : -12)}" y="${y + 4}" text-anchor="${c >= 0.9 ? "start" : "end"}">${pct(c, 0)}</text>` +
+         `<rect class="hit" data-h="${h}" x="0" y="${y - rh / 2}" width="${W}" height="${rh}" fill="transparent" style="cursor:pointer"/>`;
+  });
+  $("cal-chart").innerHTML = s + "</svg>";
+  $("cal-chart").querySelectorAll(".hit").forEach(r => { const h = +r.dataset.h, sm = VOL.summary[h];
+    r.onmousemove = ev => showTip(ev, `<strong>${esc(VOL_NAME[h])}</strong><br>inside the band: ${pct(sm.cover90)}<br>ratio, actual / forecast: ${num(sm.ratio, 2)}<br>${esc(verdict(sm.cover90).k)}`);
+    r.onmouseleave = hideTip;
+    r.onclick = () => { hideTip(); VOL_SEL = h; setVolH(h); VOL_VIEW = "one"; setVolView("one"); volDraw(); $("vol-chart").focus({ preventScroll: true }); }; });
+  const right = VOL_HS.filter(h => verdict(VOL.summary[h].cover90).k === "about right").map(h => VOL_NAME[h]);
+  const narrow = VOL_HS.filter(h => verdict(VOL.summary[h].cover90).k === "too narrow").map(h => VOL_NAME[h]);
+  const wide = VOL_HS.filter(h => verdict(VOL.summary[h].cover90).k === "too wide").map(h => VOL_NAME[h]);
+  const list = a => a.length > 1 ? a.slice(0, -1).join(", ") + " and " + a[a.length - 1] : a[0];
+  $("cal-answer").innerHTML = [right.length && `About right at <strong>${esc(list(right))}</strong>.`, narrow.length && `Too narrow at <strong>${esc(list(narrow))}</strong>.`,
+    wide.length && `Too wide at <strong>${esc(list(wide))}</strong>.`].filter(Boolean).join(" ");
+  $("vol-table").innerHTML = `<thead><tr><th>Horizon</th><th class="n" title="Typical size of a move, as forecast">Forecast move (±%)</th><th class="n" title="The same, scaled to a year so horizons compare">Yearly equivalent</th>` +
+    `<th class="n" title="Typical size of the moves that came">Actual move (±%)</th><th class="n" title="Actual / forecast; 1.00 means they match">Ratio</th><th class="n" title="Aim: 90%">Inside the band</th><th>Verdict</th></tr></thead><tbody>` +
+    VOL_HS.map(h => { const r = VOL.summary[h]; return `<tr><td>${esc(VOL_NAME[h])}</td><td class="n">${num(r.mean_forecast, 2)}</td><td class="n">${num(r.mean_forecast_ann, 1)}%</td><td class="n">${num(r.realised_rms, 2)}</td><td class="n">${num(r.ratio, 2)}</td><td class="n">${pct(r.cover90)}</td><td>${esc(verdict(r.cover90).k)}</td></tr>`; }).join("") + "</tbody>";
+}
+async function loadVol() {
+  const q = new URLSearchParams();
+  if ($("vol-from").value) q.set("start", $("vol-from").value);
+  if ($("vol-to").value) q.set("end", $("vol-to").value);
+  const days = $("vol-from").value ? (Date.parse($("vol-to").value || META.last_date) - Date.parse($("vol-from").value)) / 864e5 : 3000;
+  $("vol-status").textContent = days > 500 ? "Computing one forecast per session… a long period takes about a minute." : "Computing one forecast per session…";
+  if (!VOL) $("vol-chart").innerHTML = `<div class="msg">Working out a forecast for each session in the period…</div>`;
+  $("vol-go").disabled = true; ["vol-one", "vol-all", "cal-chart"].forEach(id => $(id).classList.add("stale"));
+  try {
+    VOL = await api("/api/volatility?" + q);
+    $("vol-status").textContent = `${VOL.days.length} sessions, ${VOL.info.first} to ${VOL.info.last}`;
+    notice(""); volDraw();
+  } catch (e) { notice(e.message, "err"); $("vol-status").textContent = ""; }
+  $("vol-go").disabled = false; ["vol-one", "vol-all", "cal-chart"].forEach(id => $(id).classList.remove("stale"));
+}
+let setVolView = null;
+function initVolControls() {
+  setVolH = segmented($("vol-h"), VOL_HS.map(h => [h, VOL_NAME[h]]), VOL_SEL, v => { VOL_SEL = +v; if (VOL_VIEW !== "one") { VOL_VIEW = "one"; setVolView("one"); } volDraw(); });
+  setVolView = segmented($("vol-view"), [["one", "One horizon"], ["all", "All six"]], VOL_VIEW, v => { VOL_VIEW = v; volDraw(); });
+  const last = META.last_date, back = (mo) => { const d = new Date(last); d.setMonth(d.getMonth() - mo); return d.toISOString().slice(0, 10); };
+  const presets = { "3m": [back(3), ""], "1y": [back(12), ""], "2025": ["2025-01-01", "2025-12-31"], "2020": ["2020-01-01", ""] };
+  segmented($("vol-preset"), [["3m", "3 months"], ["1y", "1 year"], ["2025", "2025"], ["2020", "Since 2020"]], "1y", v => {
+    $("vol-from").value = presets[v][0]; $("vol-to").value = presets[v][1]; loadVol(); });
+  $("vol-from").value = presets["1y"][0];
+  $("vol-go").onclick = () => loadVol();
 }
 
 // ---------------------------------------------------------------- wiring
@@ -385,9 +752,17 @@ document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
   document.querySelectorAll(".tabs button").forEach(x => x.setAttribute("aria-selected", x === b));
   document.querySelectorAll("section[role=tabpanel]").forEach(s => s.classList.toggle("on", s.id === "tab-" + b.dataset.tab));
   clearInterval(runsTimer);
+  redraw();
   if (b.dataset.tab === "scores") loadScores().catch(e => notice(e.message, "err"));
+  if (b.dataset.tab === "volatility" && !VOL) loadVol();
   if (b.dataset.tab === "training") { loadRuns().catch(e => notice(e.message, "err")); runsTimer = setInterval(() => loadRuns().catch(() => {}), 30000); }
 });
+function redraw() {
+  if (LAST) { drawFan(LAST); drawTrend(LAST.market.trend, 100 * 0.5 * (LAST.market.sigma_daily || 0) * Math.sqrt(LAST.report.horizon_days)); drawSectors(LAST.sectors); }
+  if (VOL) volDraw();
+}
+let resizeT = null;
+window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(redraw, 150); });
 $("run").onclick = run; $("add").onclick = addHolding;
 $("pick").onkeydown = e => { if (e.key === "Enter") addHolding(); };
 $("preset10").onclick = () => preset(10); $("preset30").onclick = () => preset(30);
@@ -397,9 +772,10 @@ $("date").onchange = () => loadCompanies().catch(e => notice(e.message, "err"));
   try {
     META = await api("/api/meta");
     $("source").innerHTML = META.sources.map(s => `<option value="${esc(s.id)}">${esc(s.label)}</option>`).join("");
-    $("horizon").innerHTML = META.horizons.map(h => `<option ${h === 20 ? "selected" : ""}>${h}</option>`).join("");
+    segmented($("horizon"), META.horizons.map(h => [h, h === 5 ? "1 week" : h === 10 ? "2 weeks" : h === 20 ? "1 month" : h + " days"]), HORIZON, v => { HORIZON = +v; });
     $("paths").innerHTML = META.paths.map(p => `<option ${p === 256 ? "selected" : ""}>${p}</option>`).join("");
     const d = $("date"); d.min = META.first_date; d.max = META.last_date; d.value = "2025-06-30";
+    initVolControls();
     await loadCompanies(); await run();
   } catch (e) { notice("Could not start: " + e.message, "err"); }
 })();

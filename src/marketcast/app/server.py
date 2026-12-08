@@ -11,6 +11,7 @@ ROUTES
     POST /api/report            {source, date, holdings: {key: weight}, horizon, n_paths, value_inr} -> risk view
     GET  /api/runs              training runs with their loss curves
     GET  /api/scores            mean scores per model from reports/scores
+    GET  /api/volatility?start=&end=&paths=   forecast vs realised volatility per session, horizons 1-20 (B1 only)
 Errors come back as JSON {"error": "..."} with a 4xx/5xx status, and are shown in the page as a message.
 """
 from __future__ import annotations
@@ -70,6 +71,8 @@ def make_handler(engine):
                 return self._guard(lambda: {"runs": engine.runs()})
             if u.path == "/api/scores":
                 return self._guard(engine.scores)
+            if u.path == "/api/volatility":
+                return self._guard(lambda: engine.volatility(q.get("start", ""), q.get("end", ""), int(q.get("paths", 128))))
             self._json({"error": "not found"}, 404)
 
         def do_POST(self):

@@ -63,3 +63,18 @@ def test_sealed_panel_drops_later_loadings_refreshes(tiny_panel, tmp_path):
     p = ModelPanel(root)
     L = Loadings.load(lp, panel=p)
     assert L.refresh_rows.tolist() == [1, 3] and L.a["X_daily"].shape[0] == len(p.dates) == L.a["M_daily"].shape[0]
+
+
+def test_vault_split_d50():
+    from marketcast.eval import folds as F
+
+    F.assert_not_vault(pd.DatetimeIndex(["2025-12-31"]))
+    with pytest.raises(PermissionError, match="sealed"):
+        F.assert_not_vault(pd.DatetimeIndex(["2026-03-02"]))
+    with pytest.raises(PermissionError, match="sealed"):                  # live permission does not open the sealed half
+        F.assert_not_vault(pd.DatetimeIndex(["2026-06-30", "2026-07-01"]), allow_live=True)
+    with pytest.raises(PermissionError, match="live window"):
+        F.assert_not_vault(pd.DatetimeIndex(["2026-07-01"]))
+    with pytest.raises(PermissionError, match="live window"):             # opening the sealed half does not open live
+        F.assert_not_vault(pd.DatetimeIndex(["2026-08-03"]), allow_vault=True, who="test")
+    F.assert_not_vault(pd.DatetimeIndex(["2026-07-01", "2026-12-04"]), allow_live=True)
