@@ -10,7 +10,9 @@ last intraday record, flagged `intraday`.
 SCORES (per series, per horizon h, once the h sessions after as_of have all closed):
     qlike     y / f - ln(y / f) - 1, y = realised mean rv over the h sessions, f = forecast mean daily variance
     naive     the same for the mean rv of the 22 sessions up to as_of (the benchmark of reports/live_har.md)
-    inside    |close-to-close return over the h sessions| <= 1.645 * forecast sigma (aim: 90 %)
+    inside    |close-to-close return over the h sessions| <= the range shown: k * forecast sigma, k as recorded in the
+              ledger (1.645 for records without one; confidence-based when that range is in use) (aim: 90 %)
+    interval_score  the range's width + 20 x any distance outside it (lower is better)
 Realised values come from the same 15-minute bars as the model's inputs (live/har.daily).
 """
 from __future__ import annotations
@@ -40,7 +42,7 @@ def pick(records: list[dict]) -> dict[str, dict]:
     return out
 
 
-def _one(daily: pd.DataFrame, as_of: pd.Timestamp, vol_ann: dict, horizons) -> list[dict]:
+def _one(daily: pd.DataFrame, as_of: pd.Timestamp, vol_ann: dict, horizons, k: dict | None = None) -> list[dict]:
     if daily is None or daily.empty or as_of not in daily.index:
         return []
     i = int(daily.index.get_loc(as_of))
@@ -55,8 +57,9 @@ def _one(daily: pd.DataFrame, as_of: pd.Timestamp, vol_ann: dict, horizons) -> l
         y = float(after.rv.iloc[:h].mean())
         r = float(after.ret.iloc[:h].fillna(0.0).sum())
         q = lambda x: y / x - np.log(y / x) - 1
-        rows.append({"h": int(h), "qlike": q(f), "qlike_naive": q(naive), "inside": abs(r) <= har.Z90 * np.sqrt(f * h),
-                     "ends": str(after.index[h - 1].date())})
+        half = float((k or {}).get(str(h), har.Z90)) * np.sqrt(f * h)        # the range the hub actually showed
+        rows.append({"h": int(h), "qlike": q(f), "qlike_naive": q(naive), "inside": abs(r) <= half,
+                     "interval_score": float(har.interval_score(np.array([abs(r)]), np.array([half]))[0]), "ends": str(after.index[h - 1].date())})
     return rows
 
 
@@ -66,8 +69,10 @@ def score(records: list[dict], stocks: dict[str, pd.DataFrame], market: pd.DataF
     rows, pending = [], 0
     for as_of, rec in sorted(picked.items()):
         t = pd.Timestamp(as_of)
-        for who, vol, daily in [("market", rec["market"], market)] + [("stock", v, stocks.get(k)) for k, v in rec["stocks"].items()]:
-            got = _one(daily, t, vol, horizons)
+        series = [("market", rec["market"], market, rec.get("market_k"))] + \
+                 [("stock", v, stocks.get(k), (rec.get("stocks_k") or {}).get(k)) for k, v in rec["stocks"].items()]
+        for who, vol, daily, kk in series:
+            got = _one(daily, t, vol, horizons, kk)
             pending += len(horizons) - len(got)
             rows += [{"as_of": as_of, "series": who, "intraday": bool(rec["partial"]), **g} for g in got]
     df = pd.DataFrame(rows)
@@ -76,6 +81,7 @@ def score(records: list[dict], stocks: dict[str, pd.DataFrame], market: pd.DataF
         for (who, h), g in df.groupby(["series", "h"]):
             summary.append({"series": who, "h": int(h), "n": int(len(g)), "sessions": int(g.as_of.nunique()),
                             "qlike": float(g.qlike.mean()), "qlike_naive": float(g.qlike_naive.mean()),
-                            "gain_pct": float(100 * (1 - g.qlike.mean() / g.qlike_naive.mean())), "inside": float(g.inside.mean())})
+                            "gain_pct": float(100 * (1 - g.qlike.mean() / g.qlike_naive.mean())), "inside": float(g.inside.mean()),
+                            "interval_score": float(g.interval_score.mean())})
     return {"decision_sessions": len(picked), "first": min(picked) if picked else None, "scored": int(len(df)), "pending": int(pending),
             "summary": summary}

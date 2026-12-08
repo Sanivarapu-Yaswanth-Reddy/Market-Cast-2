@@ -165,8 +165,12 @@
       <details><summary>How to read this</summary><div class="body">
         <p><strong>Today vs range</strong>: the grey track is the range the model expected for today (9 in 10 days stay inside it). The dot
           is where the stock is now. A solid dot outside the track is a move bigger than expected.</p>
-        <p><strong>Size of move</strong>: today's move divided by a typical day's move. 1.0 is an ordinary day's size; above 1.6 the move
-          is outside the expected range.</p>
+        <p><strong>Size of move</strong>: today's move divided by a typical day's move. 1.0 is an ordinary day's size. The edge of the
+          expected range is at about 1.6×, a little nearer when the model is confident and further out when it is not.</p>
+        <p><strong>Confidence</strong> (when shown): how much the model trusts its own forecast for this stock right now, learned from
+          how often it was surprised in the past. It is lower when volatility has been unstable, when today was far from the month's
+          normal, after a jump or a big overnight gap, and for thinly traded stocks. Low confidence means a wider range, not a worse
+          stock. It is about the size of the next move, never its direction.</p>
         <p><strong>Volatility today</strong> is how rough today's trading has been, as a year's equivalent, next to what was expected.
           <strong>1-month outlook</strong> is the forecast for the next 20 sessions, with its change since before today.</p>
         <p>The first 40 rows are the market basket (the most traded stocks). Click a row for its own charts.</p></div></details>
@@ -353,7 +357,7 @@ function render(st) {
   const L = H[H.length - 1];
   $("tiles").innerHTML = [
     ["Market move " + (mk.partial ? "so far" : "today"), spct(mk.move), `expected range ±${(100 * mk.band_today).toFixed(2)}%`],
-    ["Size of the move", `${num(Math.abs(mk.z), 1)}×`, "a typical day's move (1.6× = edge of range)"],
+    ["Size of the move", `${num(Math.abs(mk.z), 1)}×`, `a typical day's move (${num(mk.k_today, 2)}× = edge of today's range)`],
     ["Volatility today", pct(mk.vol_today_ann), `a year's equivalent · ${pct(mk.vol_fc_today_ann)} expected`],
     ["1-month outlook", pct(mk.now[L]), `${mk.now[L] >= mk.prev[L] ? "up" : "down"} from ${pct(mk.prev[L])} before today`]]
     .map(([k, v, d]) => `<div class="tile"><div class="k">${esc(k)}</div><div class="v">${v}</div><div class="d">${esc(d)}</div></div>`).join("");
@@ -361,6 +365,7 @@ function render(st) {
   const inside = !mk.surprise, calmer = mk.vol_today_ann < mk.vol_fc_today_ann;
   $("mkt-answer").innerHTML = `The market basket moved <strong>${spct(mk.move)}</strong> ${esc(when)}, ${inside ? "inside" : "<strong>outside</strong>"} today's expected range of ±${(100 * mk.band_today).toFixed(2)}%. ` +
     `Trading was <strong>${calmer ? "calmer" : "rougher"}</strong> than forecast (${pct(mk.vol_today_ann)} vs ${pct(mk.vol_fc_today_ann)} a year), so the 1-month outlook ${mk.now[L] >= mk.prev[L] ? "rose" : "eased"} from ${pct(mk.prev[L])} to <strong>${pct(mk.now[L])}</strong>.` +
+    (mk.confidence ? `<span class="caveat">The model's confidence in its own forecast is <strong>${esc(mk.confidence)}</strong>, so its ranges are ${mk.confidence === "high" ? "narrower" : mk.confidence === "low" ? "wider" : "of typical width"}.</span>` : "") +
     `<span class="caveat">Basket: the ${st.stocks.filter(x => x.basket).length} most traded NSE stocks, weighted by traded value. Session ${esc(mk.session)}${mk.partial ? ", in progress" : ", closed"}.</span>`;
   pathChart($("path"), $("path-readout"), mk);
   termChart($("term"), $("term-readout"), mk, H);
@@ -378,18 +383,20 @@ function render(st) {
 }
 function renderWatch() {
   const st = ST, L = st.horizons[st.horizons.length - 1];
-  const key = { z: s => Math.abs(s.z ?? 0), move: s => s.move, sym: s => s.symbol, vol: s => s.vol_today_ann / s.vol_fc_today_ann, m1: s => s.now[L] }[SORT.k];
+  const key = { z: s => Math.abs(s.z ?? 0), move: s => s.move, sym: s => s.symbol, vol: s => s.vol_today_ann / s.vol_fc_today_ann, m1: s => s.now[L],
+    conf: s => s.k_now ? s.k_now["1"] : 0 }[SORT.k];
   const rows = [...st.stocks].sort((a, b) => { const A = key(a), B = key(b); return (A > B ? 1 : A < B ? -1 : 0) * SORT.dir; });
   const out = st.stocks.filter(s => s.surprise).sort((a, b) => Math.abs(b.z) - Math.abs(a.z));
   $("watch-answer").innerHTML = out.length
     ? `<strong>${out.length} of ${st.stocks.length}</strong> stocks are outside today's expected range: ` + out.slice(0, 4).map(s => `<strong>${esc(s.symbol)}</strong> ${spct(s.move, 1)} (${num(Math.abs(s.z), 1)}× a typical day)`).join(", ") + (out.length > 4 ? ", …" : ".")
     : `All ${st.stocks.length} stocks are inside today's expected range. The biggest move for its size: <strong>${esc(rows[0]?.symbol ?? "–")}</strong>.`;
+  const conf = st.stocks.some(s => s.confidence), CONF = { high: "● high", normal: "◐ normal", low: "○ low" };
   const th = (k, t, cls = "") => `<th class="sort ${cls}" data-k="${k}" aria-sort="${SORT.k === k ? (SORT.dir < 0 ? "descending" : "ascending") : "none"}" tabindex="0">${t}</th>`;
-  $("watch").innerHTML = `<thead><tr>${th("sym", "Symbol")}<th class="n">Last</th>${th("move", "Today", "n")}<th>Today vs range</th>${th("z", "Size of move", "n")}${th("vol", "Volatility today", "n")}${th("m1", "1-month outlook", "n")}</tr></thead><tbody>` +
+  $("watch").innerHTML = `<thead><tr>${th("sym", "Symbol")}<th class="n">Last</th>${th("move", "Today", "n")}<th>Today vs range</th>${th("z", "Size of move", "n")}${th("vol", "Volatility today", "n")}${th("m1", "1-month outlook", "n")}${conf ? th("conf", "Confidence") : ""}</tr></thead><tbody>` +
     rows.map(s => `<tr class="pick" data-k="${esc(s.key)}" tabindex="0" aria-selected="${s.key === SEL}"><td title="${esc(s.name)}"><strong>${esc(s.symbol)}</strong>${s.basket ? "" : ' <span class="small">added</span>'}</td>
       <td class="n">${inr(s.last)}</td><td class="n">${spct(s.move)}</td><td>${bullet(s)}</td><td class="n">${num(Math.abs(s.z), 1)}×</td>
       <td class="n">${pct(s.vol_today_ann, 0)} <span class="small">vs ${pct(s.vol_fc_today_ann, 0)}</span></td>
-      <td class="n">${pct(s.now[L], 0)} <span class="small">${s.now[L] >= s.prev[L] ? "▲" : "▼"} ${pct(Math.abs(s.now[L] - s.prev[L]), 1)}</span></td></tr>`).join("") + "</tbody>";
+      <td class="n">${pct(s.now[L], 0)} <span class="small">${s.now[L] >= s.prev[L] ? "▲" : "▼"} ${pct(Math.abs(s.now[L] - s.prev[L]), 1)}</span></td>${conf ? `<td>${CONF[s.confidence] || "–"}</td>` : ""}</tr>`).join("") + "</tbody>";
   $("watch").querySelectorAll("th.sort").forEach(h => { const f = () => { SORT = { k: h.dataset.k, dir: SORT.k === h.dataset.k ? -SORT.dir : -1 }; renderWatch(); };
     h.onclick = f; h.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); f(); } }; });
   $("watch").querySelectorAll("tr.pick").forEach(r => { const f = () => { SEL = r.dataset.k; renderWatch(); renderDetail(); $("detail-card").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "nearest" }); };
@@ -402,7 +409,8 @@ function renderDetail() {
   const L = ST.horizons[ST.horizons.length - 1];
   $("d-title").textContent = `${s.symbol} · ${s.name}`;
   $("d-answer").innerHTML = `${esc(s.symbol)} is at <strong>${inr(s.last)}</strong>, <strong>${spct(s.move)}</strong> on the day: ${num(Math.abs(s.z), 1)}× a typical day's move, ${s.surprise ? "<strong>outside</strong>" : "inside"} its expected range of ±${(100 * s.band_today).toFixed(2)}%. ` +
-    `Its 1-month outlook is <strong>${pct(s.now[L])}</strong> a year (${pct(s.prev[L])} before today).`;
+    `Its 1-month outlook is <strong>${pct(s.now[L])}</strong> a year (${pct(s.prev[L])} before today).` +
+    (s.confidence ? `<span class="caveat">Model confidence for ${esc(s.symbol)}: <strong>${esc(s.confidence)}</strong>; its 9-in-10 range edge is ${num(s.k_now["1"], 2)}× a typical day's move.</span>` : "");
   pathChart($("d-path"), $("d-path-readout"), s);
   termChart($("d-term"), $("d-term-readout"), s, ST.horizons);
   histChart($("d-hist"), s.history, s.now[L]);
@@ -420,7 +428,17 @@ function renderTrust(m) {
   const d = m.decision;
   $("spec-note").innerHTML = !d ? "" : m.spec === "HAR-X"
     ? `<strong>In use: HAR-X</strong>, which adds what today's movement was made of (falls, sudden jumps, the overnight gap, recent losses). It passed the rule set before testing: better at ${Object.values(d.lower).filter(Boolean).length} of 6 horizons, significantly at ${Object.values(d.significant).filter(Boolean).length}.`
-    : `<strong>In use: HAR.</strong> A richer version (HAR-X: falls, sudden jumps, the overnight gap and recent losses as extra inputs) was tested under a rule set before testing and did not pass: better at ${Object.values(d.lower).filter(Boolean).length} of 6 horizons (5 needed), significantly at ${Object.values(d.significant).filter(Boolean).length} (3 needed).`;
+    + rangeNote(m)
+    : `<strong>In use: HAR.</strong> A richer version (HAR-X: falls, sudden jumps, the overnight gap and recent losses as extra inputs) was tested under a rule set before testing and did not pass: better at ${Object.values(d.lower).filter(Boolean).length} of 6 horizons (5 needed), significantly at ${Object.values(d.significant).filter(Boolean).length} (3 needed). ` + rangeNote(m);
+}
+function rangeNote(m) {
+  const r = m.range_decision, e = m.eval_range_stock;
+  if (!r || !e) return "";
+  const w = e.map(x => x.width_change_pct), lowc = Math.min(...e.map(x => x.cover_low_conf));
+  return m.range_spec === "confidence"
+    ? `<br><strong>Ranges: confidence-based.</strong> Each range widens or narrows with the model's confidence in its own forecast. Tested on 2024-2025, stock ranges were ${num(-Math.max(...w), 1)}% to ${num(-Math.min(...w), 1)}% narrower on average while still holding about 90% of moves, at every confidence level.` +
+      (m.market_range === "fixed" ? ` The market basket keeps the fixed range: there the confidence-based range came out wider and scored worse.` : "")
+    : `<br><strong>Ranges: fixed.</strong> Ranges that widen or narrow with the model's confidence were tested and not adopted: ${r.d ? "" : `when confidence was low they held only ${pct(lowc, 0)} of moves (85% needed), so the confidence signal is not yet reliable enough. `}${!r.a ? "They did not score better often enough. " : ""}${!r.c ? "Overall coverage drifted outside 88-92%. " : ""}`;
 }
 function renderLive(L) {
   if (!L || !L.decision_sessions) { $("live-answer").textContent = "No forecasts on file yet."; $("live-details").hidden = true; return; }

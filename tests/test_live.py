@@ -165,3 +165,63 @@ def test_ledger_scoring_uses_closing_forecast_and_waits_for_outcomes():
     row = [r for r in out["summary"] if r["series"] == "stock"][0]
     y, f = d.rv.iloc[26], 0.2 ** 2 / 252
     assert row["h"] == 1 and row["qlike"] == pytest.approx(y / f - np.log(y / f) - 1)       # the closing record, not 9.9
+
+
+def test_interval_score_rewards_narrow_and_punishes_misses():
+    s = har.interval_score(np.array([0.5, 2.0]), np.array([1.0, 1.0]))
+    assert s[0] == pytest.approx(2.0) and s[1] == pytest.approx(2.0 + 20 * 1.0)
+
+
+def test_range_k_falls_back_to_the_fixed_multiplier():
+    assert har.range_k({}, np.zeros((3, 4))) == pytest.approx(np.full(3, har.Z90))
+
+
+def _range_frame(n=6000, seed=0):
+    """Synthetic decision rows where moves are truly bigger when vov is high: the range model must learn that."""
+    rng = np.random.default_rng(seed)
+    idx = pd.bdate_range("2015-01-01", periods=n)
+    vov = rng.uniform(0, 1, n)
+    f = pd.DataFrame({c: np.log(1e-4) for c in har.BASE_COLS}, index=idx)
+    f["vov"], f["surp"], f["s_jump"], f["s_gap"] = vov, rng.uniform(0, 1, n), 0.0, 0.0
+    f["liq_raw"] = rng.normal(10, 1, n)
+    f["r1"] = rng.normal(0, 1, n) * 0.01 * (0.6 + vov)                                # sigma 1 % scaled by 0.6..1.6
+    f["end1"] = pd.Series(idx, index=idx).shift(-1)
+    return f.dropna()
+
+
+def test_fit_range_learns_that_unstable_volatility_needs_a_wider_range():
+    f = _range_frame()
+    fits = {"coef": [0.0, 1.0, 0.0, 0.0, 0.0], "s2": 0.0}                           # sigma = 1 %
+    rm = har.fit_range([f], 1, f.index[-1], fits, har.BASE_COLS, liq=True)
+    assert rm["coef"][1] > 0.5 and abs(rm["coef"][2]) < 0.2                           # vov matters, surp (pure noise) does not
+    k = har.range_k(rm, har._conf(f, rm["liq_median"]))
+    inside = np.abs(f.r1.to_numpy()) <= k * 0.01
+    assert 0.88 < inside.mean() < 0.92
+    hi = f.vov.to_numpy() > 0.66
+    assert 0.85 < inside[hi].mean() < 0.95 and k[hi].mean() > k[~hi].mean()
+
+
+def test_range_rule_rejects_bad_low_confidence_coverage():
+    idx = pd.bdate_range("2024-01-01", periods=300)
+    rng = np.random.default_rng(1)
+    base = pd.Series(1.0 + rng.normal(0, 0.05, 300), index=idx)
+    losses = {h: (base - 0.1, base) for h in har.HORIZONS}
+    ev = lambda low: pd.DataFrame({"h": list(har.HORIZONS), "is_fixed": [1.0] * 6, "is_adaptive": [0.9] * 6, "cover_adaptive": [0.90] * 6,
+                                   "cover_high_conf": [0.9] * 6, "cover_mid_conf": [0.9] * 6, "cover_low_conf": [low] * 6})
+    assert har.decide_ranges(ev(0.90), losses)["adopt"]
+    d = har.decide_ranges(ev(0.84), losses)
+    assert not d["d"] and not d["adopt"]
+
+
+def test_scoring_uses_the_range_that_was_shown():
+    from marketcast.live import score as S
+
+    d = har.daily(_bars(30, seed=6))
+    as_of = d.index[25]
+    vol = {"1": 0.2}
+    r = abs(float(d.ret.iloc[26]))
+    sig = np.sqrt(0.2 ** 2 / 252)
+    k_in, k_out = (r / sig) * 1.01, (r / sig) * 0.99                                  # just wide enough / just too narrow
+    rec = lambda k: [{"as_of": str(as_of.date()), "partial": False, "market": vol, "stocks": {}, "market_k": {"1": k}, "stocks_k": {}}]
+    assert S.score(rec(k_in), {}, d, (1,))["summary"][0]["inside"] == 1.0
+    assert S.score(rec(k_out), {}, d, (1,))["summary"][0]["inside"] == 0.0

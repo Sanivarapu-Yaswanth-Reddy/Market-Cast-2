@@ -54,6 +54,7 @@ class Hub:
 
         self.model = har.load_model()
         self.H = [int(h) for h in self.model["horizons"]]
+        self.rng = self.model.get("range") or {} if self.model.get("range_spec") == "confidence" else {}
         self.F = np.asarray(self.model["clock"]["F"])
         self.tmap = pd.read_parquet(har.BARS / "_token_map.parquet").dropna(subset=["token"]).drop_duplicates("key")
         m = load_master().set_index("key")
@@ -194,7 +195,28 @@ class Hub:
         return t.replace(minute=0, second=0, microsecond=0) + dt.timedelta(minutes=m + 1)
 
     # ------------------------------------------------------------------ forecasts
-    def _series(self, bars: pd.DataFrame, model: dict, quote: dict | None) -> dict | None:
+    def _k(self, rng: dict, f: pd.Series) -> dict[int, float]:
+        """Range multiplier per horizon from the confidence inputs at one session (fixed 1.645 without a range model)."""
+        out = {}
+        for h in self.H:
+            rm = (rng or {}).get(str(h))
+            if not rm:
+                out[h] = har.Z90
+                continue
+            c = [f.get("vov"), f.get("surp"), f.get("s_jump"), f.get("s_gap")]
+            if rm.get("liq_median") is not None:
+                c.append(f.get("liq_raw", np.nan) - rm["liq_median"])
+            c = np.asarray(c, float)
+            out[h] = float(har.range_k(rm, c[None, :])[0]) if np.all(np.isfinite(c)) else float(np.exp(rm["coef_const"]))
+        return out
+
+    def _confidence(self, rng: dict, k1: float) -> str | None:
+        rm = (rng or {}).get(str(self.H[0]))
+        if not rm:
+            return None
+        return "high" if k1 < rm["k_t1"] else "low" if k1 > rm["k_t2"] else "normal"
+
+    def _series(self, bars: pd.DataFrame, model: dict, quote: dict | None, rng: dict | None = None) -> dict | None:
         d = har.daily(bars)
         if len(d) < 30:
             return None
@@ -206,7 +228,9 @@ class Hub:
         f_done = float(self.F[slot]) if partial else 1.0
         # forecast made at the previous close ("before today")
         cols = model[str(self.H[0])].get("cols", har.BASE_COLS)              # HAR or HAR-X, as the fit decided
-        xp = har.features(d.iloc[:-1])[cols].iloc[-1].to_numpy()
+        fp = har.features(d.iloc[:-1]).iloc[-1]
+        xp = fp[cols].to_numpy(float)
+        kp = self._k(rng, fp)                                                  # range multipliers held overnight
         prev = {h: float(har.predict_var(model[str(h)], xp[None, :], h)[0]) for h in self.H}
         rv_now = float(d.rv.iloc[-1] + (1.0 - f_done) * prev[1]) if partial else float(d.rv.iloc[-1])
         d2 = d.copy()
@@ -214,7 +238,9 @@ class Hub:
             rem = (1.0 - f_done) * prev[1]
             d2.loc[d2.index[-1], "rv"] = rv_now
             d2.loc[d2.index[-1], "neg"] = float(d.neg.iloc[-1]) + 0.5 * rem
-        xn = har.features(d2)[cols].iloc[-1].to_numpy()
+        fn = har.features(d2).iloc[-1]
+        xn = fn[cols].to_numpy(float)
+        kn = self._k(rng, fn)
         now = {h: float(har.predict_var(model[str(h)], xn[None, :], h)[0]) for h in self.H}
         # Reference price. Angel One quotes measure against NSE's OFFICIAL previous close (an average of the last 30
         # minutes), which is what a trader's app shows; the last 15-minute bar's close differs a little. With a quote for
@@ -228,12 +254,14 @@ class Hub:
         # today's path: cumulative move from the previous close at each bar end, and the range expected by then
         lc = np.log(b_last.close.to_numpy(float) / prev_close) if len(b_last) else np.array([])
         sl = har.slot_of(b_last.ts) if len(b_last) else np.array([], dtype=int)
-        path = [{"slot": har.SLOTS[int(s)], "move": float(m), "band": float(har.Z90 * np.sqrt(prev[1] * self.F[int(s)]))} for s, m in zip(sl, lc)]
+        path = [{"slot": har.SLOTS[int(s)], "move": float(m), "band": float(kp[1] * np.sqrt(prev[1] * self.F[int(s)]))} for s, m in zip(sl, lc)]
         return {"session": str(last_day.date()), "partial": partial, "share_done": f_done, "last": last, "prev_close": prev_close,
-                "move": move, "band_today": har.Z90 * s1, "z": move / s1 if s1 > 0 else None, "surprise": abs(move) > har.Z90 * s1,
+                "move": move, "band_today": kp[1] * s1, "k_today": kp[1], "z": move / s1 if s1 > 0 else None, "surprise": abs(move) > kp[1] * s1,
+                "confidence": self._confidence(rng, kn[1]), "confidence_today": self._confidence(rng, kp[1]),
+                "k_now": {str(h): v for h, v in kn.items()},
                 "vol_today_ann": float(np.sqrt(rv_now * 252)), "vol_fc_today_ann": float(np.sqrt(prev[1] * 252)),
                 "prev": {str(h): _ann(v, h) for h, v in prev.items()}, "now": {str(h): _ann(v, h) for h, v in now.items()},
-                "band_now": {str(h): float(har.Z90 * np.sqrt(v)) for h, v in now.items()}, "path": path,
+                "band_now": {str(h): float(kn[h] * np.sqrt(v)) for h, v in now.items()}, "path": path,
                 "history": [{"d": str(i.date()), "rv_ann": float(np.sqrt(v * 252))} for i, v in d.rv.iloc[-120:].items()]}
 
     def state(self) -> dict:
@@ -250,18 +278,18 @@ class Hub:
             for k in keys:
                 if bars[k].empty:
                     continue
-                s = self._series(bars[k], self.model["stock"], self.quotes.get(self.token(k) or ""))
+                s = self._series(bars[k], self.model["stock"], self.quotes.get(self.token(k) or ""), self.rng.get("stock"))
                 if s:
                     stocks.append({"key": k, "symbol": self.symbol(k), "name": self.name.get(k, ""), "basket": k in self.basket,
                                    "weight": self.basket.get(k), **s})
             mb = har.basket_bars({k: bars[k] for k in self.basket if not bars[k].empty}, self.basket)
-            market = self._series(mb, self.model["market"], None)
+            market = self._series(mb, self.model["market"], None, self.rng.get("market"))
             if market:
                 q = [(self.basket[s["key"]], s["move"]) for s in stocks if s["basket"] and s["session"] == market["session"]]
                 if q and self.quotes:                                         # live basket move from quotes between bars
                     w = np.array([a for a, _ in q])
                     market["move"] = float(np.log1p(np.sum(w * np.expm1([m for _, m in q])) / w.sum()))
-                    market["z"] = market["move"] / (market["band_today"] / har.Z90)
+                    market["z"] = market["move"] / (market["band_today"] / market["k_today"])
                     market["surprise"] = abs(market["move"]) > market["band_today"]
                     # and today's path on the same (official close) footing: weighted simple moves of the stocks at each bar
                     by_slot: dict[str, list] = {}
@@ -283,7 +311,9 @@ class Hub:
             out = {"status": {**self.status, "market_open": market_open(), "ist": now_ist().isoformat(timespec="seconds")},
                    "as_of": as_of, "market": market, "stocks": stocks, "horizons": self.H,
                    "live_record": record,
-                   "model": {"created_utc": self.model["created_utc"], "spec": self.model.get("spec", "HAR"), "decision": self.model.get("decision"), "target_end": self.model["target_end"],
+                   "model": {"created_utc": self.model["created_utc"], "spec": self.model.get("spec", "HAR"), "decision": self.model.get("decision"),
+                             "range_spec": self.model.get("range_spec", "fixed"), "market_range": self.model.get("market_range", "fixed"), "range_decision": self.model.get("range_decision"),
+                             "eval_range_stock": self.model.get("eval_range_stock"), "target_end": self.model["target_end"],
                              "n_stocks": self.model["n_stocks"], "clock_F": [float(v) for v in self.F], "eval_stock": self.model["eval_stock"], "eval_market": self.model["eval_market"]}}
             self._ledger(out)
             self._cache = (stamp, out)
@@ -303,7 +333,8 @@ class Hub:
                 prev_hash = json.loads(lines[-1])["hash"]
         rec = {"issued_ist": st["status"]["ist"], "as_of": st["as_of"], "partial": st["market"]["partial"],
                "share_done": round(st["market"]["share_done"], 4), "model": st["model"]["created_utc"],
-               "market": st["market"]["now"], "stocks": {s["key"]: s["now"] for s in st["stocks"]}, "prev_hash": prev_hash}
+               "market": st["market"]["now"], "stocks": {s["key"]: s["now"] for s in st["stocks"]},
+               "market_k": st["market"].get("k_now"), "stocks_k": {s["key"]: s.get("k_now") for s in st["stocks"]}, "prev_hash": prev_hash}
         rec["hash"] = hashlib.sha256(json.dumps(rec, sort_keys=True).encode()).hexdigest()
         LEDGER.parent.mkdir(parents=True, exist_ok=True)
         with LEDGER.open("a", encoding="utf-8") as f:

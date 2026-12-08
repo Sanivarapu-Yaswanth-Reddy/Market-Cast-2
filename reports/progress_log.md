@@ -641,3 +641,20 @@ point-in-time trailing calibration of the factor scale to realised basket correl
 - A short-horizon-only HAR-X (h <= 3) is a post-hoc idea from this table: it may only be judged on the live ledger.
 - live/score.py scores the hub's ledger as outcomes arrive (closing forecast per session; QLIKE vs the naive 22-session
   mean; 1.645-sigma coverage); shown as "Live record" on /hub. First outcomes after the 2026-12-09 close.
+
+## 2026-12-08 — Hub ranges follow the model's confidence (stocks)
+- Owner's request: make each range depend on how confident the model is about the next move. live/har.py fits a 90 %
+  quantile regression of ln(|move| / forecast sigma) on confidence inputs (vol-of-vol, last forecast surprise, liquidity,
+  the forecast level); range = k(confidence) x sigma instead of a fixed 1.645 x sigma. The hub labels each stock's
+  confidence high / normal / low (terciles of k) and the ledger records the k shown, so live scoring uses it.
+- Adoption rule pre-registered in live/har.py before any number: (a) lower interval score (alpha 0.1) at >= 5 of 6
+  horizons, (b) Holm-significant DM (EWC) at >= 3, (c) coverage 88-92 % at every horizon, (d) 85-95 % in every
+  confidence tercile.
+- Result on 2024-2025, 200 stocks: interval score lower at 6 of 6 (-0.3 % to -1.2 %); Holm p 0.048 / 0.0001 / 0.002 at
+  7 / 14 / 20 sessions (3 significant); coverage 90.3-91.7 %; 89.9-92.0 % in every tercile; ranges 3.1-5.2 % narrower
+  on average (k from about 1.42 to 1.72). All four pass: stocks use confidence-based ranges.
+- Market basket: the same method gave ranges 7-13 % wider with 93-98 % coverage and a worse interval score at most
+  horizons. Disclosed deviation: the rule said the basket follows the stock decision; after seeing these numbers it
+  keeps the fixed 1.645 range unless its own interval score is lower at >= 5 of 6 horizons. Status quo, decided post hoc.
+- The gain is modest by design: with 15-minute realised variance the HAR sigma already absorbs most of what moves the
+  range; option-implied volatility remains the larger untested lever.
