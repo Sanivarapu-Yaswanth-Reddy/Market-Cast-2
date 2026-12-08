@@ -149,6 +149,8 @@ def build_parser() -> argparse.ArgumentParser:
     ni.add_argument("--skip-intraday", action="store_true")
     it = sub.add_parser("intraday", help="D-45 daily summaries of the Angel One 15-minute bars")
     it.add_argument("action", choices=["build"])
+    lv = sub.add_parser("live", help="Trader's hub: fit the intraday HAR volatility model (live/har.py)")
+    lv.add_argument("action", choices=["fit"])
     fi = sub.add_parser("filings", help="D-50 company filings from NSE's announcements RSS (poll / pdfs / loop)")
     fi.add_argument("action", choices=["poll", "pdfs", "loop"])
     fi.add_argument("--limit", type=int, default=None)
@@ -264,6 +266,12 @@ def main(argv: list[str] | None = None) -> int:
         from marketcast.data.intraday import build
 
         print(f"built {build()}")
+        return 0
+    if g == "live":
+        from marketcast.live.har import fit
+
+        m = fit()
+        print(f"fitted on {m['n_stocks']} stocks; report: reports/live_har.md")
         return 0
     if g == "filings":
         from marketcast.data.filings import main as fm

@@ -12,6 +12,10 @@ ROUTES
     GET  /api/runs              training runs with their loss curves
     GET  /api/scores            mean scores per model from reports/scores
     GET  /api/volatility?start=&end=&paths=   forecast vs realised volatility per session, horizons 1-20 (B1 only)
+    GET  /hub                   the Trader's hub page (static/hub.html): live volatility from Angel One bars
+    GET  /api/hub/state         live state (marketcast.live.hub); the hub starts on the first hub request
+    POST /api/hub/refresh       fetch bars and quotes now
+    POST /api/hub/watch         {symbol, remove} add or remove a watchlist symbol
 Errors come back as JSON {"error": "..."} with a 4xx/5xx status, and are shown in the page as a message.
 """
 from __future__ import annotations
@@ -27,6 +31,21 @@ from marketcast.util import _json_default, get_logger
 log = get_logger("app")
 STATIC = Path(__file__).resolve().parent / "static"
 MAX_BODY = 1_000_000
+
+
+_HUB = None
+_HUB_LOCK = __import__("threading").Lock()
+
+
+def hub():
+    """The Trader's hub engine, created on first use (it logs in to Angel One and starts its refresh loop)."""
+    global _HUB
+    with _HUB_LOCK:
+        if _HUB is None:
+            from marketcast.live.hub import Hub
+
+            _HUB = Hub()
+        return _HUB
 
 
 def make_handler(engine):
@@ -63,6 +82,10 @@ def make_handler(engine):
             q = {k: v[0] for k, v in parse_qs(u.query).items()}
             if u.path in ("/", "/index.html"):
                 return self._send(200, (STATIC / "index.html").read_bytes(), "text/html; charset=utf-8")
+            if u.path in ("/hub", "/hub.html"):
+                return self._send(200, (STATIC / "hub.html").read_bytes(), "text/html; charset=utf-8")
+            if u.path == "/api/hub/state":
+                return self._guard(lambda: hub().state())
             if u.path == "/api/meta":
                 return self._guard(engine.meta)
             if u.path == "/api/companies":
@@ -76,7 +99,19 @@ def make_handler(engine):
             self._json({"error": "not found"}, 404)
 
         def do_POST(self):
-            if urlparse(self.path).path != "/api/report":
+            path = urlparse(self.path).path
+            if path == "/api/hub/refresh":
+                return self._guard(lambda: (hub().refresh(), {"ok": True})[1])
+            if path == "/api/hub/watch":
+                n = int(self.headers.get("Content-Length") or 0)
+                if n <= 0 or n > 10_000:
+                    return self._json({"error": "bad request size"}, 400)
+                try:
+                    p = json.loads(self.rfile.read(n))
+                except ValueError as e:
+                    return self._json({"error": f"bad JSON: {e}"}, 400)
+                return self._guard(lambda: hub().watch(str(p.get("symbol", "")), bool(p.get("remove"))))
+            if path != "/api/report":
                 return self._json({"error": "not found"}, 404)
             n = int(self.headers.get("Content-Length") or 0)
             if n <= 0 or n > MAX_BODY:

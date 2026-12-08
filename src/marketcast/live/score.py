@@ -1,0 +1,81 @@
+"""Score the Trader's hub forecast ledger (DATA/live/ledger.jsonl) against what happened, as outcomes arrive.
+
+This is the hub's LIVE record: every forecast was written to the hash-chained ledger before its outcome existed, so
+nothing here can be fitted to hindsight.
+
+WHICH FORECAST: for each decision session (`as_of`) the LAST record issued after that session closed (partial =
+False) is scored: the forecast a trader would have held overnight. Sessions with only intraday records score their
+last intraday record, flagged `intraday`.
+
+SCORES (per series, per horizon h, once the h sessions after as_of have all closed):
+    qlike     y / f - ln(y / f) - 1, y = realised mean rv over the h sessions, f = forecast mean daily variance
+    naive     the same for the mean rv of the 22 sessions up to as_of (the benchmark of reports/live_har.md)
+    inside    |close-to-close return over the h sessions| <= 1.645 * forecast sigma (aim: 90 %)
+Realised values come from the same 15-minute bars as the model's inputs (live/har.daily).
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from marketcast.live import har
+
+
+def read_ledger(path: Path) -> list[dict]:
+    if not path.exists():
+        return []
+    return [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()]
+
+
+def pick(records: list[dict]) -> dict[str, dict]:
+    """as_of -> the record to score (last closed one, else last intraday one)."""
+    out: dict[str, dict] = {}
+    for r in records:
+        cur = out.get(r["as_of"])
+        if cur is None or not r["partial"] or cur["partial"]:
+            out[r["as_of"]] = r
+    return out
+
+
+def _one(daily: pd.DataFrame, as_of: pd.Timestamp, vol_ann: dict, horizons) -> list[dict]:
+    if daily is None or daily.empty or as_of not in daily.index:
+        return []
+    i = int(daily.index.get_loc(as_of))
+    after = daily.iloc[i + 1:]
+    naive = float(daily.rv.iloc[max(0, i - 21): i + 1].mean())
+    rows = []
+    for h in horizons:
+        v = vol_ann.get(str(h))
+        if v is None or len(after) < h:
+            continue
+        f = float(v) ** 2 / 252.0                                   # forecast mean daily variance
+        y = float(after.rv.iloc[:h].mean())
+        r = float(after.ret.iloc[:h].fillna(0.0).sum())
+        q = lambda x: y / x - np.log(y / x) - 1
+        rows.append({"h": int(h), "qlike": q(f), "qlike_naive": q(naive), "inside": abs(r) <= har.Z90 * np.sqrt(f * h),
+                     "ends": str(after.index[h - 1].date())})
+    return rows
+
+
+def score(records: list[dict], stocks: dict[str, pd.DataFrame], market: pd.DataFrame | None, horizons) -> dict:
+    """records: ledger; stocks: key -> har.daily frame; market: har.daily frame of the basket."""
+    picked = pick(records)
+    rows, pending = [], 0
+    for as_of, rec in sorted(picked.items()):
+        t = pd.Timestamp(as_of)
+        for who, vol, daily in [("market", rec["market"], market)] + [("stock", v, stocks.get(k)) for k, v in rec["stocks"].items()]:
+            got = _one(daily, t, vol, horizons)
+            pending += len(horizons) - len(got)
+            rows += [{"as_of": as_of, "series": who, "intraday": bool(rec["partial"]), **g} for g in got]
+    df = pd.DataFrame(rows)
+    summary = []
+    if len(df):
+        for (who, h), g in df.groupby(["series", "h"]):
+            summary.append({"series": who, "h": int(h), "n": int(len(g)), "sessions": int(g.as_of.nunique()),
+                            "qlike": float(g.qlike.mean()), "qlike_naive": float(g.qlike_naive.mean()),
+                            "gain_pct": float(100 * (1 - g.qlike.mean() / g.qlike_naive.mean())), "inside": float(g.inside.mean())})
+    return {"decision_sessions": len(picked), "first": min(picked) if picked else None, "scored": int(len(df)), "pending": int(pending),
+            "summary": summary}

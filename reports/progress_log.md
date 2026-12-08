@@ -616,3 +616,28 @@ point-in-time trailing calibration of the factor scale to realised basket correl
 - 2026-12-06 19:31 IST: collection moved to the Windows scheduled task "MarketCast filings" (owner approved): runs
   scripts/filings_service.py with pythonw (no window) at logon and is re-checked hourly; one instance (task setting and
   a process lock, tested); no stored password, never wakes the PC. Log: DATA/raw/filings/loop.log.
+
+## 2026-12-08 — Trader's hub: live volatility from Angel One bars
+- `/hub` on the dashboard server (app/static/hub.html; live/hub.py, live/feed.py): 15-minute bars for the 40 most traded
+  stocks (the market basket) plus watchlist additions, refreshed after each bar closes in market hours; quotes every
+  minute. Shows today's move against the expected range, today's volatility vs forecast, and the 1-20 session outlook
+  before today vs now. Ranges of movement only; no buy or sell calls.
+- Model (live/har.py, `python -m marketcast live fit`): pooled HAR-RV on 15-minute realised variance, direct per horizon
+  (1, 2, 3, 7, 14, 20 sessions), 200 stocks; a separate fit for the 40-stock basket; an intraday clock turns a partial day
+  into a nowcast. Every fit target ends <= 2025-12-31; 2026 bars are inputs only, from live-window dates (D-50).
+- Pre-set test (fit <= 2023, test 2024-2025; reports/live_har.md): QLIKE 17-27 % below the naive 22-session mean for stocks,
+  14-24 % for the basket; +-1.645 sigma coverage 91-93 % (stocks), 89-95 % (basket).
+- Forecast ledger (D-50): DATA/live/ledger.jsonl, one sha256-chained record per new state. Scoring it is not built yet.
+- First live run 2026-12-08 (after the close): basket +0.03 % vs an expected +-1.29 %; 2 of 40 stocks outside their range.
+  Angel One refused one burst with "exceeding access rate"; the feed now backs off and skips a failing stock.
+
+## 2026-12-08 — Hub model: HAR-X tested and not adopted; live ledger scoring
+- HAR-X (pre-registered in live/har.py before any number): HAR plus the share of today's variance from falls, from
+  intraday jumps (bipower) and from the overnight gap, and leverage terms over 1, 5, 22 sessions. Adoption rule: lower
+  QLIKE at >= 5 of 6 horizons, Holm-significant DM (EWC) at >= 3, coverage error not worse by > 1 point.
+- Result on 2024-2025 (200 stocks): QLIKE -0.84 % / -0.48 % / -0.54 % at h1 / h2 / h3, +0.07 % / +1.15 % / +0.48 % at
+  h7 / h14 / h20; no DM p below 0.34 (Holm p = 1 everywhere). Rule: 3 of 6 lower (fail), 0 significant (fail). The hub
+  keeps HAR (reports/live_har.md). The make-up of variance adds almost nothing beyond its trailing levels here.
+- A short-horizon-only HAR-X (h <= 3) is a post-hoc idea from this table: it may only be judged on the live ledger.
+- live/score.py scores the hub's ledger as outcomes arrive (closing forecast per session; QLIKE vs the naive 22-session
+  mean; 1.645-sigma coverage); shown as "Live record" on /hub. First outcomes after the 2026-12-09 close.
