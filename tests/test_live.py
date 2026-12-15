@@ -225,3 +225,158 @@ def test_scoring_uses_the_range_that_was_shown():
     rec = lambda k: [{"as_of": str(as_of.date()), "partial": False, "market": vol, "stocks": {}, "market_k": {"1": k}, "stocks_k": {}}]
     assert S.score(rec(k_in), {}, d, (1,))["summary"][0]["inside"] == 1.0
     assert S.score(rec(k_out), {}, d, (1,))["summary"][0]["inside"] == 0.0
+
+
+def test_implied_vol_input_is_lagged_filled_and_bounded():
+    days = pd.bdate_range("2025-01-01", periods=12)
+    iv = pd.Series([0.30, 0.31, np.nan, 0.33, 3.0, 0.35, 0.36, 0.37, 0.38, 0.39], index=days[:10]).dropna()
+    lag, same = har.iv_input(iv, days)
+    np.testing.assert_allclose(same.iloc[0], np.log(0.30 ** 2 / 252))
+    assert np.isnan(lag.iloc[0])                                     # nothing before the first session
+    np.testing.assert_allclose(lag.iloc[1], same.iloc[0])            # previous close only
+    np.testing.assert_allclose(same.iloc[2], same.iloc[1])           # a missing day is filled from the last value
+    np.testing.assert_allclose(same.iloc[4], same.iloc[3])           # 300 % a year counts as missing, then filled
+    np.testing.assert_allclose(same.iloc[11], same.iloc[9])          # filled at most IV_FFILL sessions past the data
+    lag0, same0 = har.iv_input(None, days)
+    assert lag0.isna().all() and same0.isna().all()
+
+
+def test_iv_fill_stops_after_the_limit():
+    days = pd.bdate_range("2025-01-01", periods=10)
+    lag, same = har.iv_input(pd.Series([0.3], index=days[:1]), days)
+    assert same.iloc[har.IV_FFILL].round(8) == round(float(np.log(0.09 / 252)), 8)
+    assert np.isnan(same.iloc[har.IV_FFILL + 1])
+
+
+def test_predict_frame_falls_back_where_iv_is_missing():
+    base = {"coef": [-9.0, 0.5, 0.1, 0.1, 0.1], "s2": 0.2, "cols": har.BASE_COLS}
+    iv = har.with_fallback({"coef": [-9.0, 0.3, 0.1, 0.1, 0.1, 0.4, 0.0], "s2": 0.1, "cols": har.BASE_COLS + har.IV_STOCK}, base)
+    g = pd.DataFrame({"x1": [-9.0, -9.0], "x5": [-9.0, -9.0], "x22": [-9.0, -9.0], "x250": [-9.0, -9.0],
+                      "iv": [-8.0, np.nan], "miv": [-9.0, -9.0]})
+    v = har.predict_frame(iv, g, 1)
+    np.testing.assert_allclose(v[1], har.predict_var(base, g[har.BASE_COLS].to_numpy()[1:], 1)[0])
+    np.testing.assert_allclose(v[0], har.predict_var(iv, g[iv["cols"]].to_numpy()[:1], 1)[0])
+    assert har.req_cols(iv) == har.BASE_COLS
+    v2 = har.predict_frame(iv, g.drop(columns=["iv", "miv"]), 1)          # no iv column at all: all fallback
+    np.testing.assert_allclose(v2, har.predict_var(base, g[har.BASE_COLS].to_numpy(), 1))
+
+
+def test_har_iv_is_scored_on_the_same_rows_as_har():
+    rng = np.random.default_rng(3)
+    frames = []
+    for s in range(4):
+        b = _bars(days=320, seed=s, start="2023-01-02")
+        d = har.daily(b)
+        iv = pd.Series(np.sqrt(d.rv.rolling(5, min_periods=1).mean() * 252).to_numpy() * rng.uniform(0.9, 1.1, len(d)), index=d.index)
+        if s == 0:
+            iv = iv.iloc[:0]                                             # one stock without options
+        frames.append(har.design(d, iv, iv))
+    eval_split, end = har.EVAL_SPLIT, har.TARGET_END
+    try:
+        har.EVAL_SPLIT, har.TARGET_END = d.index[200], d.index[-1]
+        base = {h: har.fit_h(frames, h, har.EVAL_SPLIT) for h in har.HORIZONS}
+        ivm = {h: har.with_fallback(har.fit_h(frames, h, har.EVAL_SPLIT, cols=har.BASE_COLS + har.IV_STOCK), base[h]) for h in har.HORIZONS}
+        e0, e1 = har.evaluate(frames, base), har.evaluate(frames, ivm, har.BASE_COLS + har.IV_STOCK)
+    finally:
+        har.EVAL_SPLIT, har.TARGET_END = eval_split, end
+    assert (e0.n == e1.n).all()
+    assert (e1.share_own < 1).all() and (e1.share_own > 0.5).all()
+
+
+def test_trial_scores_har_and_har_iv_on_the_same_rows():
+    from marketcast.live import score as S
+
+    d = har.daily(_bars(30, seed=7))
+    dates = [str(x.date()) for x in d.index[20:26]]
+    recs = [{"as_of": a, "partial": False, "market": {"1": 0.2}, "stocks": {"A": {"1": 0.2}, "B": {"1": 0.2}},
+             "stocks_k": {}, "stocks_iv": {"A": {"1": 0.25}}} for a in dates]          # B has no option-based forecast
+    assert S.trial([{**r, "stocks_iv": {}} for r in recs], {"A": d, "B": d}, (1,)) is None
+    out = S.trial(recs, {"A": d, "B": d}, (1,))
+    row = out["summary"][0]
+    assert out["first"] == dates[0] and row["n"] == len(dates) and row["sessions"] == len(dates)   # A only, every session
+    y = d.rv.iloc[21:27].to_numpy()
+    q = lambda v: float(np.mean(y / (v ** 2 / 252) - np.log(y / (v ** 2 / 252)) - 1))
+    assert row["qlike_har"] == pytest.approx(q(0.2)) and row["qlike_iv"] == pytest.approx(q(0.25))
+    assert not out["decided"] and out["verdict"] is None                       # far from the decision point
+
+
+def test_trial_decides_once_enough_sessions_have_scored():
+    from marketcast.live import score as S
+
+    d = har.daily(_bars(120, seed=8))
+    true = np.sqrt(d.rv.mean() * 252)
+    recs = [{"as_of": str(x.date()), "partial": False, "market": {}, "stocks": {"A": {"1": float(true * 2.5), "20": float(true * 2.5)}},
+             "stocks_k": {}, "stocks_iv": {"A": {"1": float(true), "20": float(true)}}} for x in d.index[:-20]]
+    old = S.TRIAL_SESSIONS
+    try:
+        S.TRIAL_SESSIONS = 60
+        out = S.trial(recs, {"A": d}, (1, 20))
+    finally:
+        S.TRIAL_SESSIONS = old
+    assert out["sessions_at_decision_h"] >= 60 and out["decided"]
+    assert out["verdict"]["a"] is False                                        # 2 of 2 lower, but 5 lower horizons are needed
+
+
+def _mood_daily(n=60, seed=7):
+    rng = np.random.default_rng(seed)
+    idx = pd.bdate_range("2024-01-01", periods=n)
+    return pd.DataFrame({"rv": np.exp(rng.normal(np.log(1e-4), 0.3, n)), "ret": rng.normal(0, 0.01, n)}, index=idx)
+
+
+def test_mood_weights_the_last_week_toward_today():
+    md = _mood_daily()
+    m = har.mood(md)
+    t = 40
+    w = np.arange(1, 6) / 15.0
+    m22 = md.rv.iloc[t - 21:t + 1].mean()
+    assert m.m_rv.iloc[t] == pytest.approx(np.log(md.rv.iloc[t - 4:t + 1].to_numpy() @ w))
+    assert m.m_rel.iloc[t] == pytest.approx(m.m_rv.iloc[t] - np.log(m22))
+    drift = (md.ret.iloc[t - 4:t + 1].to_numpy() @ w) / np.sqrt(m22)
+    assert m.m_dn.iloc[t] + m.m_up.iloc[t] == pytest.approx(drift)
+    assert m.m_dn.iloc[t] <= 0 <= m.m_up.iloc[t] and min(abs(m.m_dn.iloc[t]), m.m_up.iloc[t]) == 0
+    assert m.m_rv.iloc[:4].isna().all()                                                # needs five sessions
+
+
+def test_mood_today_counts_five_times_a_week_ago():
+    md = _mood_daily()
+    t = 40
+    a, b = md.copy(), md.copy()
+    a.iloc[t, a.columns.get_loc("ret")] += 0.01                                       # the same shock today ...
+    b.iloc[t - 4, b.columns.get_loc("ret")] += 0.01                                   # ... or a week ago
+    base = har.mood(md)
+    da = (har.mood(a).m_dn + har.mood(a).m_up - base.m_dn - base.m_up).iloc[t]
+    db = (har.mood(b).m_dn + har.mood(b).m_up - base.m_dn - base.m_up).iloc[t]
+    assert da == pytest.approx(5 * db)
+
+
+def test_mood_never_looks_ahead():
+    md = _mood_daily()
+    cut = har.mood(md.iloc[:40])
+    full = har.mood(md)
+    pd.testing.assert_frame_equal(cut, full.iloc[:40])
+
+
+def test_stock_features_take_the_market_mood_by_date():
+    md = _mood_daily()
+    m = har.mood(md)
+    stock = _mood_daily(seed=8).iloc[10:50]                                            # a stock with a shorter history
+    f = har.features(stock, mkt=m)
+    pd.testing.assert_series_equal(f.m_rel, m.m_rel.reindex(stock.index), check_names=False)
+
+
+def test_range_inputs_with_mood_keep_the_hub_order():
+    g = pd.DataFrame({"vov": [0.1], "surp": [0.2], "s_jump": [0.3], "s_gap": [0.4], "liq_raw": [10.5],
+                      "m_rel": [0.6], "m_dn": [-0.7], "m_up": [0.0]})
+    c = har._conf(g, 10.0, har.MOOD_R)
+    assert c.tolist() == [[0.1, 0.2, 0.3, 0.4, 0.5, 0.6, -0.7, 0.0]]
+
+
+def test_mood_range_rule_needs_dm_for_stocks_only():
+    idx = pd.bdate_range("2024-01-01", periods=300)
+    rng = np.random.default_rng(2)
+    base = pd.Series(1.0 + rng.normal(0, 0.3, 300), index=idx)
+    noise = pd.Series(rng.normal(0, 0.3, 300), index=idx)
+    losses = {h: (base - 0.001 + noise, base) for h in har.HORIZONS}                 # a tiny, noisy gain: not significant
+    ev = pd.DataFrame({"h": list(har.HORIZONS), "is_base": [1.0] * 6, "is_mood": [0.999] * 6, "cover_mood": [0.90] * 6})
+    assert not har.decide_mood_range(ev, losses, gate_dm=True)["adopt"]
+    assert har.decide_mood_range(ev, losses, gate_dm=False)["adopt"]

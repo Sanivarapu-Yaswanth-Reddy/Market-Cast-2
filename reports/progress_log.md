@@ -658,3 +658,48 @@ point-in-time trailing calibration of the factor scale to realised basket correl
   keeps the fixed 1.645 range unless its own interval score is lower at >= 5 of 6 horizons. Status quo, decided post hoc.
 - The gain is modest by design: with 15-minute realised variance the HAR sigma already absorbs most of what moves the
   range; option-implied volatility remains the larger untested lever.
+
+## 2026-12-08 — Hub model: option-implied volatility (HAR-IV) tested; adopted for the basket only
+- HAR-IV (pre-registered in live/har.py before any number): HAR plus the near-month ATM Black-76 implied volatility of
+  the stock (iv) and of NIFTY (miv), from the F&O bhavcopy (data/derivatives.py), taken at the PREVIOUS session's close
+  (the hub cannot rely on day t's bhavcopy during or at the close of t); forward-filled <= 5 sessions; 5-200 % bounds.
+  Rows without an iv use the HAR forecast (fallback). Scored as the system the hub would run, on HAR's exact rows.
+- Stocks, 2024-2025 (200 stocks; 73.7 % of test rows have an iv): QLIKE -1.8 / -3.1 / -4.1 / -5.5 / -6.3 / -7.2 % at
+  h1 / 2 / 3 / 7 / 14 / 20; coverage error 0.78 vs 1.74 points. Raw DM p 0.02-0.12, Holm 0.14-0.19 at every horizon.
+  Rule: (a) 6 of 6 pass, (b) 0 significant (3 needed) FAIL, (c) pass. Not adopted: stocks keep HAR.
+  Reported: on rows with an iv only, -2.6 % to -10.5 %; with same-day iv (an upper bound for live option quotes),
+  -3.0 % to -8.8 %, so live option quotes would add about 1-2 points over the previous-close value.
+- Basket (NIFTY iv): QLIKE -2.5 % to -11.4 % at all 6 horizons, coverage within 1 point -> adopted (its own rule:
+  (a) and (c); DM p 0.26-0.61 reported, one series). The confidence-range rule reran on top: unchanged verdicts.
+- Hub: the basket outlook now uses NIFTY's implied volatility; stocks without F&O or without a recent iv fall back to HAR.
+  The trust card states both results. 23 live tests pass (iv lag / fill / bounds, fallback, same-row scoring).
+- Data freshness: fo_features ends 2026-12-04; the 2026-12-07 nightly stopped during the Angel One top-up before the
+  rebuild, so the hub carries Friday's iv forward (within the 5-session limit).
+
+## 2026-12-08 — Live trial of HAR-IV for stocks (owner's choice: track it live instead of overriding the rule)
+- Pre-registered in live/score.py before any trial forecast: the hub keeps HAR for stocks and writes the HAR-IV forecast
+  (model["trial_stock"], fitted with the rest by `live fit`) to the ledger as `stocks_iv` for every stock that has an
+  implied volatility that session. Scored on the same (stock, session, horizon) rows as HAR.
+- Decision point: the first time the 20-session horizon has >= 60 scored decision sessions (about April 2027). Rule
+  unchanged from the backtest: lower QLIKE at >= 5 of 6 horizons, Holm-significant DM (EWC) at >= 3, coverage error
+  not worse by > 1 point. Running numbers before then are shown on /hub as provisional and never trigger a switch.
+- First trial record 2026-12-08: 38 of the 40 basket stocks carry a trial forecast (2 have no options). 25 live tests pass.
+- Risk to the trial: the nightly task ("MarketCast Nightly") stopped on 2026-12-07 and 2026-12-08 at the Angel One
+  top-up (task result 0x8007042B, process terminated); the task is set to stop on battery and the PC was on battery.
+  Until it completes, fo_features ends 2026-12-04 and the trial runs on carried-forward implied volatility (limit 5
+  sessions, after which stocks fall back to HAR and drop out of the trial).
+
+## 2026-12-12 Market mood (past week, weighted toward today): tested, not adopted
+
+- Owner asked to condition the model on the market's mood over the past week, weighting recent days more.
+- Pre-registered in live/har.py before any number: basket's last five sessions weighted 1-5 toward today;
+  m_rv (weighted turbulence), m_rel (against its month), m_dn / m_up (week's fall / rise in normal-day units).
+  MOOD-V adds them to the variance model; MOOD-R adds m_rel, m_dn, m_up to the confidence-range inputs. Same rows,
+  same rules as HAR-IV (stocks a/b/c, basket a/c) and the range rule vs the range in use.
+- Result (2024-2025): MOOD-V stocks better at 1-3 days (up to -1.4 % QLIKE), worse at 7-20 days (up to +1.7 %),
+  nothing significant -> fail. Basket better at 1 day only (-3.3 %), worse at 14-20 days (+5.8 to +7.7 %) -> fail.
+  MOOD-R stocks: interval score within +-0.3 %, ranges under 0.6 % narrower -> fail. Basket: coverage off -> fail.
+- Reading: the week's mood carries a little information for the next few days and none beyond; the model's own
+  trailing volatility already holds it. Forecasts in use unchanged (coefficients identical after the refit).
+- The hub shows the current mood as context (labelled as not used). Report: reports/live_har.md. Tests: 31 live.
+- Not changed: the scenario sampler (model/q_copula.py) still draws its regime per path; conditioning it is separate work.

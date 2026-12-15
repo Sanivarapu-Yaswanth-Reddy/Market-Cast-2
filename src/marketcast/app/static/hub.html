@@ -365,6 +365,8 @@ function render(st) {
   const inside = !mk.surprise, calmer = mk.vol_today_ann < mk.vol_fc_today_ann;
   $("mkt-answer").innerHTML = `The market basket moved <strong>${spct(mk.move)}</strong> ${esc(when)}, ${inside ? "inside" : "<strong>outside</strong>"} today's expected range of ±${(100 * mk.band_today).toFixed(2)}%. ` +
     `Trading was <strong>${calmer ? "calmer" : "rougher"}</strong> than forecast (${pct(mk.vol_today_ann)} vs ${pct(mk.vol_fc_today_ann)} a year), so the 1-month outlook ${mk.now[L] >= mk.prev[L] ? "rose" : "eased"} from ${pct(mk.prev[L])} to <strong>${pct(mk.now[L])}</strong>.` +
+    moodLine(mk.mood) +
+    (mk.iv_used && mk.iv_ann ? `<span class="caveat">The outlook includes what NIFTY options were pricing (latest close on file): <strong>${pct(mk.iv_ann)}</strong> a year.</span>` : "") +
     (mk.confidence ? `<span class="caveat">The model's confidence in its own forecast is <strong>${esc(mk.confidence)}</strong>, so its ranges are ${mk.confidence === "high" ? "narrower" : mk.confidence === "low" ? "wider" : "of typical width"}.</span>` : "") +
     `<span class="caveat">Basket: the ${st.stocks.filter(x => x.basket).length} most traded NSE stocks, weighted by traded value. Session ${esc(mk.session)}${mk.partial ? ", in progress" : ", closed"}.</span>`;
   pathChart($("path"), $("path-readout"), mk);
@@ -428,31 +430,75 @@ function renderTrust(m) {
   const d = m.decision;
   $("spec-note").innerHTML = !d ? "" : m.spec === "HAR-X"
     ? `<strong>In use: HAR-X</strong>, which adds what today's movement was made of (falls, sudden jumps, the overnight gap, recent losses). It passed the rule set before testing: better at ${Object.values(d.lower).filter(Boolean).length} of 6 horizons, significantly at ${Object.values(d.significant).filter(Boolean).length}.`
-    + rangeNote(m)
-    : `<strong>In use: HAR.</strong> A richer version (HAR-X: falls, sudden jumps, the overnight gap and recent losses as extra inputs) was tested under a rule set before testing and did not pass: better at ${Object.values(d.lower).filter(Boolean).length} of 6 horizons (5 needed), significantly at ${Object.values(d.significant).filter(Boolean).length} (3 needed). ` + rangeNote(m);
+    + ivNote(m) + moodNote(m) + rangeNote(m)
+    : `<strong>In use: HAR.</strong> A richer version (HAR-X: falls, sudden jumps, the overnight gap and recent losses as extra inputs) was tested under a rule set before testing and did not pass: better at ${Object.values(d.lower).filter(Boolean).length} of 6 horizons (5 needed), significantly at ${Object.values(d.significant).filter(Boolean).length} (3 needed). ` + ivNote(m) + moodNote(m) + rangeNote(m);
+}
+function moodLine(md) {
+  if (!md) return "";
+  const heat = md.rel > 0.15 ? "heating up" : md.rel < -0.15 ? "calming down" : "steady";
+  const dir = md.drift < -0.25 ? `drifting down (${num(Math.abs(md.drift), 1)}× a normal day)` : md.drift > 0.25 ? `drifting up (${num(md.drift, 1)}× a normal day)` : "with no clear direction";
+  const use = md.used || md.used_range ? ` The forecasts take this into account${md.used_range && !md.used ? " (in the width of the ranges)" : ""}.` : " Shown for context; the forecasts do not use it (see 'How much can you trust these numbers?').";
+  return `<span class="caveat">Market mood over the past week, recent days counting most: <strong>${heat}</strong>, ${dir}, turbulence ${pct(md.vol_ann)} a year.${use}</span>`;
+}
+function moodNote(m) {
+  const e = m.eval_mood;
+  if (!e) return "";
+  const ch = e.stock_mood.map((r, i) => 100 * (r.qlike_har / e.stock_base[i].qlike_har - 1));
+  const mc = e.market_mood.map((r, i) => 100 * (r.qlike_har / e.market_base[i].qlike_har - 1));
+  const rw = e.range_stock.map(r => r.is_change_pct), ww = e.range_stock.map(r => r.width_change_pct);
+  const span = a => `${num(-Math.max(...a), 1)}% to ${num(-Math.min(...a), 1)}%`;
+  const better = a => a.filter(x => x < 0).length;
+  const v = m.mood_stock ? `Stock forecasts use the market's mood over the past week (recent days counting most): ${span(ch)} less error on 2024-2025.`
+    : `The market's mood over the past week (recent days counting most) was tested under a rule set before testing. For stocks it cut forecast error at ${better(ch)} of 6 horizons (at most ${num(-Math.min(...ch), 1)}%, the next few days) and raised it at the others (up to ${num(Math.max(...ch), 1)}%), none significantly, so forecasts do not use it: its signal fades within days.`;
+  const mv = m.mood_market ? ` The market outlook uses it (${span(mc)} less error).` : ` For the market basket it helped at ${better(mc)} of 6 horizons and was not adopted either.`;
+  const r = m.mood_range_stock ? ` Stock ranges use it as well: ${span(ww)} narrower, with a ${span(rw)} better interval score.`
+    : ` Using it to set the width of the ranges changed stock ranges by under ${num(Math.max(...ww.map(Math.abs)), 1)}% and did not pass.`;
+  return `<br><strong>Market mood.</strong> ${v}${mv}${r}`;
+}
+function ivNote(m) {
+  const d = m.iv_decision, e = m.eval_iv;
+  if (!d || !e) return "";
+  const ch = e.stock_iv.map((r, i) => 100 * (r.qlike_har / e.stock_base[i].qlike_har - 1)), mc = e.market_iv.map((r, i) => 100 * (r.qlike_har / e.market_base[i].qlike_har - 1));
+  const nl = Object.values(d.lower).filter(Boolean).length, ns = Object.values(d.significant).filter(Boolean).length;
+  const stock = m.iv_stock
+    ? `Stock forecasts include each stock's option-implied volatility: ${num(-Math.max(...ch), 1)}% to ${num(-Math.min(...ch), 1)}% less error on 2024-2025.`
+    : `Adding each stock's option-implied volatility cut the error by ${num(-Math.max(...ch), 1)}% to ${num(-Math.min(...ch), 1)}% on 2024-2025 at ${nl} of 6 horizons, but significantly at ${ns} (3 needed), so stock forecasts do not use it yet.`;
+  const mkt = m.iv_market ? ` The market outlook does include NIFTY's option-implied volatility (${num(-Math.max(...mc), 1)}% to ${num(-Math.min(...mc), 1)}% less error).` : "";
+  return `<br><strong>Option prices.</strong> ${stock}${mkt}`;
 }
 function rangeNote(m) {
   const r = m.range_decision, e = m.eval_range_stock;
   if (!r || !e) return "";
   const w = e.map(x => x.width_change_pct), lowc = Math.min(...e.map(x => x.cover_low_conf));
-  return m.range_spec === "confidence"
+  return (m.range_spec || "").startsWith("confidence")
     ? `<br><strong>Ranges: confidence-based.</strong> Each range widens or narrows with the model's confidence in its own forecast. Tested on 2024-2025, stock ranges were ${num(-Math.max(...w), 1)}% to ${num(-Math.min(...w), 1)}% narrower on average while still holding about 90% of moves, at every confidence level.` +
       (m.market_range === "fixed" ? ` The market basket keeps the fixed range: there the confidence-based range came out wider and scored worse.` : "")
     : `<br><strong>Ranges: fixed.</strong> Ranges that widen or narrow with the model's confidence were tested and not adopted: ${r.d ? "" : `when confidence was low they held only ${pct(lowc, 0)} of moves (85% needed), so the confidence signal is not yet reliable enough. `}${!r.a ? "They did not score better often enough. " : ""}${!r.c ? "Overall coverage drifted outside 88-92%. " : ""}`;
+}
+function trialNote(T) {
+  if (!T) return "";
+  const lead = `<span class="caveat"><strong>On trial: option-implied volatility for stocks.</strong> Since ${esc(T.first)} the hub also records a forecast that uses each stock's option prices, `;
+  if (T.decided) {
+    return lead + `and the trial has now been decided: <strong>${T.verdict.adopt ? "it passed" : "it did not pass"}</strong> the rule set before it started` +
+      (T.verdict.adopt ? " (switching needs a refit)." : ", so stock forecasts keep the current model.") + `</span>`;
+  }
+  const one = (T.summary || []).find(r => r.h === 1);
+  const sofar = one ? ` So far, on ${one.sessions} session${one.sessions === 1 ? "" : "s"} of 1-day moves, it has ${one.change_pct <= 0 ? num(-one.change_pct, 1) + "% less" : num(one.change_pct, 1) + "% more"} error (early, not a verdict).` : " No outcomes yet.";
+  return lead + `scored against the current one on the same stocks and days. It is judged once, when the 1-month forecasts have ${T.decision_sessions} sessions of results (${T.sessions_at_decision_h} so far).` + sofar + `</span>`;
 }
 function renderLive(L) {
   if (!L || !L.decision_sessions) { $("live-answer").textContent = "No forecasts on file yet."; $("live-details").hidden = true; return; }
   const one = L.summary.filter(r => r.h === 1), st1 = one.find(r => r.series === "stock"), mk1 = one.find(r => r.series === "market");
   if (!L.scored) {
     $("live-answer").innerHTML = `The live record starts with the forecasts made on <strong>${esc(L.first)}</strong>: ${L.pending.toLocaleString("en-IN")} forecasts are waiting for their outcome.
-      The first 1-day results arrive after the next session closes; 1-month results take 20 sessions.<span class="caveat">Each forecast was written to a tamper-evident log before its outcome existed.</span>`;
+      The first 1-day results arrive after the next session closes; 1-month results take 20 sessions.<span class="caveat">Each forecast was written to a tamper-evident log before its outcome existed.</span>` + trialNote(L.trial_iv);
     $("live-details").hidden = true; return;
   }
   const g = st1 || L.summary[0];
   $("live-answer").innerHTML = `Since <strong>${esc(L.first)}</strong>, ${L.scored.toLocaleString("en-IN")} forecasts have been checked (${L.pending.toLocaleString("en-IN")} still waiting). ` +
     `On ${HNAME[g.h]} moves of single stocks the model was <strong>${g.gain_pct >= 0 ? num(g.gain_pct, 0) + "% closer" : num(-g.gain_pct, 0) + "% further"}</strong> than the simple average, and <strong>${pct(g.inside, 0)}</strong> of moves stayed inside the range (aim: 90%).` +
     (mk1 ? ` For the market basket, ${pct(mk1.inside, 0)} inside over ${mk1.sessions} session${mk1.sessions === 1 ? "" : "s"}.` : "") +
-    `<span class="caveat">${g.sessions < 20 ? `Only ${g.sessions} session${g.sessions === 1 ? "" : "s"} so far: a few days say little; read this loosely until about a month has passed.` : "Each forecast was written to a tamper-evident log before its outcome existed."}</span>`;
+    `<span class="caveat">${g.sessions < 20 ? `Only ${g.sessions} session${g.sessions === 1 ? "" : "s"} so far: a few days say little; read this loosely until about a month has passed.` : "Each forecast was written to a tamper-evident log before its outcome existed."}</span>` + trialNote(L.trial_iv);
   $("live-details").hidden = false;
   $("live-table").innerHTML = `<thead><tr><th>Series</th><th>Horizon</th><th class="n">Forecasts</th><th class="n">Sessions</th><th class="n">Error, model</th><th class="n">Error, simple average</th><th class="n">Improvement</th><th class="n">Inside the range</th></tr></thead><tbody>` +
     L.summary.map(r => `<tr><td>${r.series === "market" ? "Market basket" : "Stocks"}</td><td>${HNAME[r.h]}</td><td class="n">${r.n}</td><td class="n">${r.sessions}</td><td class="n">${num(r.qlike, 3)}</td><td class="n">${num(r.qlike_naive, 3)}</td><td class="n">${num(r.gain_pct, 1)}%</td><td class="n">${pct(r.inside)}</td></tr>`).join("") + "</tbody>";

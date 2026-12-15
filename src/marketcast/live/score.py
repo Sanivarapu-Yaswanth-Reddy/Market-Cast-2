@@ -14,6 +14,21 @@ SCORES (per series, per horizon h, once the h sessions after as_of have all clos
               ledger (1.645 for records without one; confidence-based when that range is in use) (aim: 90 %)
     interval_score  the range's width + 20 x any distance outside it (lower is better)
 Realised values come from the same 15-minute bars as the model's inputs (live/har.daily).
+
+LIVE TRIAL OF HAR-IV FOR STOCKS (pre-registered 2026-12-08, before any trial forecast existed). On 2024-2025 HAR-IV
+lowered stock QLIKE at 6 of 6 horizons but at none significantly (reports/live_har.md), so the hub keeps HAR and also
+writes the HAR-IV forecast to the ledger (`stocks_iv`) for every stock that has an implied volatility that day. Both are
+scored on the same (stock, session, horizon) rows: only rows that have both.
+    DECISION POINT: the first time the 20-session horizon has >= 60 scored decision sessions (about 80 sessions after
+    the first trial record, around April 2027). The running numbers are shown before that as provisional; they never
+    trigger a switch, and the rule is applied once, at that point, to every pair scored by then.
+    RULE (the backtest rule, unchanged): HAR-IV for stocks if (a) QLIKE lower at >= 5 of 6 horizons, (b) a DM test
+    (EWC, D-48) on the per-session mean QLIKE difference is Holm-significant at 5 % at >= 3 horizons, and (c) the mean
+    |coverage - 90 %| is not worse by more than 1 point (both with the range multiplier the hub showed).
+    The verdict is reported; switching is a refit (`live fit`) with the owner's approval, logged in the progress log.
+    AMENDMENT (2026-12-12, written before the market-mood refit's result was known): the comparison is "the stock model
+    in use" vs "the same model plus implied volatility". If a refit changes the model in use (live/har.py MOOD-V),
+    both sides of every later record change together, so each scored pair stays like for like; the rule is unchanged.
 """
 from __future__ import annotations
 
@@ -85,3 +100,53 @@ def score(records: list[dict], stocks: dict[str, pd.DataFrame], market: pd.DataF
                             "interval_score": float(g.interval_score.mean())})
     return {"decision_sessions": len(picked), "first": min(picked) if picked else None, "scored": int(len(df)), "pending": int(pending),
             "summary": summary}
+
+
+TRIAL_H, TRIAL_SESSIONS = 20, 60
+
+
+def trial(records: list[dict], stocks: dict[str, pd.DataFrame], horizons) -> dict | None:
+    """The pre-registered live trial of HAR-IV for stocks (module docstring): HAR vs HAR-IV on the same rows."""
+    from marketcast.eval.metrics import diebold_mariano
+
+    picked = pick(records)
+    rows = []
+    for as_of, rec in sorted(picked.items()):
+        t, k_all = pd.Timestamp(as_of), rec.get("stocks_k") or {}
+        for key, v_iv in (rec.get("stocks_iv") or {}).items():
+            v_har, daily = rec["stocks"].get(key), stocks.get(key)
+            if v_har is None:
+                continue
+            a = {g["h"]: g for g in _one(daily, t, v_har, horizons, k_all.get(key))}
+            b = {g["h"]: g for g in _one(daily, t, v_iv, horizons, k_all.get(key))}
+            rows += [{"as_of": as_of, "key": key, "h": h, "q_har": a[h]["qlike"], "q_iv": b[h]["qlike"],
+                      "in_har": a[h]["inside"], "in_iv": b[h]["inside"]} for h in a if h in b]
+    if not any(rec.get("stocks_iv") for rec in picked.values()):
+        return None
+    df = pd.DataFrame(rows)
+    first = min(a for a, r in picked.items() if r.get("stocks_iv"))
+    out = {"first": first, "scored": int(len(df)), "summary": [], "decision_sessions": TRIAL_SESSIONS, "decision_h": TRIAL_H,
+           "sessions_at_decision_h": 0, "decided": False, "verdict": None}
+    if not len(df):
+        return out
+    p = {}
+    for h, g in df.groupby("h"):
+        per = g.groupby("as_of")[["q_har", "q_iv"]].mean()
+        p[int(h)] = float(diebold_mariano(per.q_iv.to_numpy(), per.q_har.to_numpy(), h=int(h), method="ewc").pvalue) if len(per) >= 10 else None
+        out["summary"].append({"h": int(h), "n": int(len(g)), "sessions": int(len(per)), "qlike_har": float(g.q_har.mean()),
+                               "qlike_iv": float(g.q_iv.mean()), "change_pct": float(100 * (g.q_iv.mean() / g.q_har.mean() - 1)),
+                               "inside_har": float(g.in_har.mean()), "inside_iv": float(g.in_iv.mean()), "p_dm": p[int(h)]})
+    sm = {r["h"]: r for r in out["summary"]}
+    out["sessions_at_decision_h"] = sm.get(TRIAL_H, {}).get("sessions", 0)
+    if out["sessions_at_decision_h"] >= TRIAL_SESSIONS and all(h in sm and p[h] is not None for h in horizons):
+        holm, run = {}, 0.0
+        for i, h in enumerate(sorted(horizons, key=lambda h: p[h])):
+            run = max(run, min(1.0, (len(horizons) - i) * p[h]))
+            holm[h] = run
+        lower = {h: sm[h]["qlike_iv"] < sm[h]["qlike_har"] for h in horizons}
+        sig = sum(lower[h] and holm[h] < 0.05 for h in horizons)
+        dev = lambda key: float(np.mean([abs(sm[h][key] - 0.90) for h in horizons]))
+        a, b, c = sum(lower.values()) >= 5, sig >= 3, dev("inside_iv") <= dev("inside_har") + 0.01
+        out.update({"decided": True, "p_holm": {str(h): v for h, v in holm.items()},
+                    "verdict": {"a": bool(a), "b": bool(b), "c": bool(c), "adopt": bool(a and b and c)}})
+    return out
