@@ -26,3 +26,13 @@ runs/*/emb_*/
 reports/nightly/*.log
 # a separate, nested git repository (not part of this project)
 /Market Cast/
+
+# video build: rendered frames, clips, narration and the bundled ffmpeg (rebuilt by dev/video/*)
+dev/video/out/
+dev/video/bin/
+# large video files of the project report (the video is hosted online; rebuilt by dev/video/*)
+reports/project_report/*.mp4
+reports/project_report/*.pptx
+# school documents (submitted directly, kept off the public repo) and the names/emails they use
+reports/project_report/
+dev/report_people.json

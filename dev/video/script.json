@@ -1,0 +1,46 @@
+[
+ {
+  "id": "01_intro",
+  "say": "This is MarketCast, our A.I. investigatory project. It forecasts the risk of the Indian stock market: how far prices could move, not where they will go."
+ },
+ {
+  "id": "02_project",
+  "say": "It is built on twenty one years of N.S.E. data: almost nine million daily price rows for about five hundred stocks. Every weekday at seven in the evening, a scheduled job downloads the day's files and runs the model."
+ },
+ {
+  "id": "03_code_data",
+  "say": "The project is about seventeen thousand lines of Python. Every fact is stamped with the time it became known, so a forecast can only use what was public at the closing bell."
+ },
+ {
+  "id": "04_model",
+  "say": "Here is the model. A Transformer reads sixty days of every stock. A graph network passes messages along the sector web, between stocks, sectors and global drivers like oil and the rupee."
+ },
+ {
+  "id": "05_noise",
+  "say": "In the code, sixteen shared random numbers shift every layer at once. They act as a market mood, so each run of the network imagines a different, believable future."
+ },
+ {
+  "id": "06_paths",
+  "say": "Run it a thousand times, and the spread of the paths becomes the forecast: a range, the odds of a fall, and the sectors that carry the risk."
+ },
+ {
+  "id": "07_tests",
+  "say": "Two hundred and sixty automated tests check the data rules and the model's maths after every change. All of them pass."
+ },
+ {
+  "id": "08_dashboard",
+  "say": "In the dashboard, the user picks a scenario source, a date and a horizon, and runs the scenarios. It shows the likely range, the bad-case loss, the chance of a dip, and which sectors are most exposed."
+ },
+ {
+  "id": "09_hub",
+  "say": "The trader's hub runs during the day on fifteen minute price bars. It shows how rough the market is today, and the expected range for each stock."
+ },
+ {
+  "id": "10_results",
+  "say": "On years it never saw, its volatility forecasts were thirty to forty five percent better than the standard methods. Its small edge on direction did not hold, so we withdrew that claim."
+ },
+ {
+  "id": "11_close",
+  "say": "MarketCast. Risk, not tips."
+ }
+]

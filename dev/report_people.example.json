@@ -1,0 +1,21 @@
+{
+ "team_name": "Student and Team",
+ "class": "XII",
+ "teacher": "Teacher name",
+ "teacher_email": "teacher@school.example",
+ "principal": "Principal name",
+ "members": [
+  "Member 1",
+  "Member 2",
+  "Member 3",
+  "Member 4"
+ ],
+ "roles": {
+  "Leader": "Member name",
+  "Data scientist": "Member name",
+  "Data analyst": "Member name",
+  "Designer and prototype builder": "Member name",
+  "Communications leader and video producer": "Member name",
+  "Testing": "Member name"
+ }
+}
