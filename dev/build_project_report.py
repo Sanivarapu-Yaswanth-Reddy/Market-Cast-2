@@ -113,9 +113,9 @@ for lvl in ("TOC 1", "TOC 2"):
     except KeyError:
         from docx.enum.style import WD_STYLE_TYPE
         s = doc.styles.add_style(lvl, WD_STYLE_TYPE.PARAGRAPH)
-    s.font.name, s.font.size = FONT, Pt(10.5 if lvl == "TOC 1" else 10)
+    s.font.name, s.font.size = FONT, Pt(10 if lvl == "TOC 1" else 9.5)
     s.font.bold = lvl == "TOC 1"
-    s.paragraph_format.space_after = Pt(1.5 if lvl == "TOC 1" else 0)
+    s.paragraph_format.space_after = Pt(1 if lvl == "TOC 1" else 0)
     s.paragraph_format.line_spacing = 1.0
     s.paragraph_format.left_indent = Cm(0 if lvl == "TOC 1" else 0.6)
 
@@ -1059,6 +1059,11 @@ P("MarketCast shows that the ideas behind modern AI weather forecasting can be c
 P("The project also taught the most important lesson in data science: the hardest and most valuable part is not "
   "building a big model, but making sure the test is fair. Point-in-time data, sealed years and pre-registered "
   "gates turned an exciting but uncertain model into one whose strengths and limits are clearly known.")
+H2("Source Code")
+callout("Complete code on GitHub", "**https://github.com/Sanivarapu-Yaswanth-Reddy/Market-Cast-2**. All of the code "
+        "(about 17,000 lines of Python in 19 packages), the 260 automated tests, the configuration files, the design "
+        "documents and the instructions to run the project. The data, the trained model files and account keys are "
+        "not included.")
 H2("Future Scope")
 bullets([
     "**News and events (layer L3):** turn the company filings now being collected, and later news sentiment, into "
@@ -1096,6 +1101,7 @@ numbered([
     "Federal Reserve Bank of St. Louis – FRED economic data: fred.stlouisfed.org",
     "PyTorch documentation: pytorch.org/docs; DuckDB documentation: duckdb.org/docs",
     "Angel One SmartAPI documentation: smartapi.angelbroking.com/docs",
+    "MarketCast source code (2026). GitHub repository: https://github.com/Sanivarapu-Yaswanth-Reddy/Market-Cast-2.",
 ])
 
 doc.save(OUT)

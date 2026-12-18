@@ -1,5 +1,5 @@
-MarketCast processed-data report 2026-12-05T17:35:33
-equity_daily: 8,686,602 rows, 4,210 keys, 2005-01-03 to 2026-12-04, 5,412 sessions; fund/ETF rows 4.86%
+MarketCast processed-data report 2026-12-14T19:50:32
+equity_daily: 8,704,638 rows, 4,221 keys, 2005-01-03 to 2026-12-14, 5,418 sessions; fund/ETF rows 4.87%
 
  year  days   rows  keys  deliv_cov  isin_missing  events  unexplained  abs_ret_gt_50pct
  2005   249 208694   957      0.883        0.2839      88           21                13
@@ -23,7 +23,7 @@ equity_daily: 8,686,602 rows, 4,210 keys, 2005-01-03 to 2026-12-04, 5,412 sessio
  2023   245 503785  2242      0.884        0.0000      83           46                13
  2024   246 540893  2407      0.854        0.0000     121           55                22
  2025   248 592400  2629      0.894        0.0000     132           50                14
- 2026   227 621276  3091      0.919        0.0000      78           56                12
+ 2026   233 639312  3102      0.919        0.0000      81           56                12
 
 shares only: ret_1d mean 0.00067 std 0.0344  |ret|>0.5: 587  missing: 0.106%
 Largest |ret_1d| (shares):

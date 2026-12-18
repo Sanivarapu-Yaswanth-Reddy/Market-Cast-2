@@ -10,9 +10,9 @@ try {
     foreach ($toc in $doc.TablesOfContents) {
         $toc.Update()
         $toc.Range.ParagraphFormat.SpaceBefore = 0
-        $toc.Range.ParagraphFormat.SpaceAfter = 1
+        $toc.Range.ParagraphFormat.SpaceAfter = 0.5
         $toc.Range.ParagraphFormat.LineSpacingRule = 0   # single
-        $toc.Range.Font.Size = 10.5
+        $toc.Range.Font.Size = 10
     }
     $doc.Repaginate()
     foreach ($toc in $doc.TablesOfContents) { $toc.UpdatePageNumbers() }

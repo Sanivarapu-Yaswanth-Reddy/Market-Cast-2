@@ -1,0 +1,5 @@
+- Create the default environment with `conda env create -f environment.yml`; the GPU machine uses `environment-gpu.yml`.
+- Mark gates G1 to G6 done with `python dev_plan/plan_status.py --done` only after the owner signs off the gate report.
+- Do not regenerate the held-out company list unless a name has stopped trading.
+- Run `cloud/job_entry.sh` only through `scripts/cloud_vertex.ps1`, never by hand.
+- Read credentials from the git-ignored `.env` file and never print them.

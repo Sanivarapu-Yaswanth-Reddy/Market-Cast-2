@@ -1,12 +1,12 @@
 # P2.1 Targets check
 
-Generated 2026-12-05T17:37:03 by `python -m marketcast targets build`.
+Generated 2026-12-14T19:52:11 by `python -m marketcast targets build`.
 
 Acceptance (06 P2.1): z has mean ~ 0 and std 0.9-1.2 per year on MC500; no target uses masked days.
 
 - years (2008+) with z std inside 0.9-1.2: 100%
 - model-panel companies: 2399, held-out: 231
-- sessions with an official Nifty 50 row: 3483 of 5412
+- sessions with an official Nifty 50 row: 3489 of 5418
 
 | year | z_mean | z_std | z_kurt | target_share_of_member_days | censored_pct | stale_pct |
 |---|---|---|---|---|---|---|
@@ -31,4 +31,4 @@ Acceptance (06 P2.1): z has mean ~ 0 and std 0.9-1.2 per year on MC500; no targe
 | 2023 | 0.07305 | 1.073 | 7.575 | 0.9922 | 0.449 | 0 |
 | 2024 | 0.01299 | 1.07 | 7.121 | 0.9868 | 0.6073 | 0.001626 |
 | 2025 | -0.01392 | 1.049 | 6.155 | 0.9911 | 0.3339 | 0 |
-| 2026 | -0.01902 | 1.082 | 5.916 | 0.9955 | 0.3269 | 0 |
+| 2026 | -0.01825 | 1.078 | 5.949 | 0.9955 | 0.3253 | 0 |
