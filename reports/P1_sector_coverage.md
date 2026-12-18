@@ -1,20 +1,20 @@
 # P1.6 Sector coverage
 
-Generated 2026-12-05T17:36:01. Snapshot classification applied to all history (`hindsight_class`, D-08). Tree: market -> macro_sector -> sector -> industry (gap G3: no basic-industry level).
+Generated 2026-12-14T19:51:02. Snapshot classification applied to all history (`hindsight_class`, D-08). Tree: market -> macro_sector -> sector -> industry (gap G3: no basic-industry level).
 
 ## Node counts
 
 - macro sectors: 13
 - sectors: 23
 - industries: 27
-- companies: 3750
+- companies: 3760
 
 ## Label source (all companies ever traded)
 
 | source | companies |
 |---|---|
-| unclassified | 1499 |
-| keyword | 1256 |
+| unclassified | 1500 |
+| keyword | 1265 |
 | constituent | 750 |
 | manual | 245 |
 
@@ -35,7 +35,7 @@ Generated 2026-12-05T17:36:01. Snapshot classification applied to all history (`
 | 2015 | 82.88 | 4.36 | 12.43 | 0.34 |
 | 2016 | 82.39 | 4.58 | 12.47 | 0.56 |
 | 2017 | 83.57 | 4.21 | 11.85 | 0.37 |
-| 2018 | 84.95 | 3.83 | 11.1 | 0.12 |
+| 2018 | 84.95 | 3.84 | 11.1 | 0.11 |
 | 2019 | 90.98 | 1.67 | 7.3 | 0.04 |
 | 2020 | 94.22 | 1.02 | 4.69 | 0.07 |
 | 2021 | 93.81 | 1.28 | 4.85 | 0.05 |
