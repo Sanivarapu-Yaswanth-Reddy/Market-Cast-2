@@ -411,9 +411,11 @@ for text in (
     p.paragraph_format.line_spacing = 1.8
 gap(2)
 for lab, val in (("Name of the Team", PEOPLE["team_name"]), ("Class", PEOPLE["class"]),
-                 ("Team Members", MEMBERS_TEXT), ("Signature", "")):
+                 ("Team Members", "; ".join(m.replace(" ", "\u00a0") for m in MEMBERS)), ("Signature", "")):
     p = P(f"**{lab}**\t: {val}", "left")
     p.paragraph_format.tab_stops.add_tab_stop(Cm(5))
+    p.paragraph_format.left_indent = Cm(5)            # hanging indent: a long value wraps under itself, not under the label
+    p.paragraph_format.first_line_indent = Cm(-5)
     p.paragraph_format.space_after = Pt(14)
 
 # ================================================================== 4. index
@@ -423,6 +425,26 @@ p = P("INDEX", "left", size=22)
 p.runs[0].underline = True
 p = doc.add_paragraph()
 add_field(p.add_run(), 'TOC \\o "1-2" \\h \\z \\u')
+
+# ================================================================== project log
+H1("Project Log")
+P("The work was done between 2 November and 22 December 2026. The table is the team's log; the full plan, meeting "
+  "minutes and communication rules are in the AI Project Logbook.")
+table(["Date", "Work done", "By"], [
+    ["02-11-2026 to 08-11-2026", "Readings on AI weather models and volatility research; set up the project folder, Python environments and Git", MEMBERS[0] + "; " + MEMBERS[1]],
+    ["09-11-2026 to 11-11-2026", "Background reading on NSE data and SEBI rules; team meeting to choose the problem", MEMBERS[0]],
+    ["12-11-2026 to 15-11-2026", "Users and their problems, empathy map, brainstorming of solutions", MEMBERS[2]],
+    ["16-11-2026 to 17-11-2026", "Product spec, data contract and model architecture written", MEMBERS[0]],
+    ["13-11-2026 to 20-11-2026", "Data collection and preparation: NSE, FRED, IIMA, RBI, NSDL; splits, bonuses, survivorship, point-in-time stamps", MEMBERS[1]],
+    ["26-11-2026 to 02-12-2026", "Baselines, first cloud training of the graph Transformer, hybrid model for long horizons", MEMBERS[0] + "; " + MEMBERS[1]],
+    ["03-12-2026 to 05-12-2026", "MarketCast-Q heads and calibration; intraday 15-minute bars from Angel One", MEMBERS[0] + "; " + MEMBERS[1]],
+    ["05-12-2026 to 06-12-2026", "Pre-registered gates on folds F5–F7; review, bug fixes and the fresh-years check", MEMBERS[3]],
+    ["06-12-2026 to 08-12-2026", "Research dashboard and the live trader’s hub", MEMBERS[0] + "; " + MEMBERS[1]],
+    ["08-12-2026 to 12-12-2026", "Live hub tests (HAR-X, confidence ranges, option-implied volatility); users test the prototype; market-mood test", MEMBERS[3]],
+    ["13-12-2026 to 14-12-2026", "Project report and logbook written", MEMBERS[0]],
+    ["13-12-2026 to 20-12-2026", "Video script, demo recordings, narration and editing", MEMBERS[2]],
+    ["21-12-2026 to 22-12-2026", "Final review of the report, logbook and video", MEMBERS[0]],
+], [4.0, 9.6, 2.8], size=9)
 
 # ================================================================== abstract
 H1("Abstract")
@@ -1090,26 +1112,6 @@ bullets([
     "**Live verdict on HAR-IV:** decide in about April 2027, from the ledger, whether India VIX helps single stocks.",
     "**Mobile app:** a phone version of the hub with alerts when a range is broken.",
 ])
-
-# ================================================================== project log
-H1("Project Log")
-P("The work was done between 2 November and 22 December 2026. The table is the team's log; the full plan, meeting "
-  "minutes and communication rules are in the AI Project Logbook.")
-table(["Date", "Work done", "By"], [
-    ["02-11-2026 to 08-11-2026", "Readings on AI weather models and volatility research; set up the project folder, Python environments and Git", MEMBERS[0] + "; " + MEMBERS[1]],
-    ["09-11-2026 to 11-11-2026", "Background reading on NSE data and SEBI rules; team meeting to choose the problem", MEMBERS[0]],
-    ["12-11-2026 to 15-11-2026", "Users and their problems, empathy map, brainstorming of solutions", MEMBERS[2]],
-    ["16-11-2026 to 17-11-2026", "Product spec, data contract and model architecture written", MEMBERS[0]],
-    ["13-11-2026 to 20-11-2026", "Data collection and preparation: NSE, FRED, IIMA, RBI, NSDL; splits, bonuses, survivorship, point-in-time stamps", MEMBERS[1]],
-    ["26-11-2026 to 02-12-2026", "Baselines, first cloud training of the graph Transformer, hybrid model for long horizons", MEMBERS[0] + "; " + MEMBERS[1]],
-    ["03-12-2026 to 05-12-2026", "MarketCast-Q heads and calibration; intraday 15-minute bars from Angel One", MEMBERS[0] + "; " + MEMBERS[1]],
-    ["05-12-2026 to 06-12-2026", "Pre-registered gates on folds F5–F7; review, bug fixes and the fresh-years check", MEMBERS[3]],
-    ["06-12-2026 to 08-12-2026", "Research dashboard and the live trader’s hub", MEMBERS[0] + "; " + MEMBERS[1]],
-    ["08-12-2026 to 12-12-2026", "Live hub tests (HAR-X, confidence ranges, option-implied volatility); users test the prototype; market-mood test", MEMBERS[3]],
-    ["13-12-2026 to 14-12-2026", "Project report and logbook written", MEMBERS[0]],
-    ["13-12-2026 to 20-12-2026", "Video script, demo recordings, narration and editing", MEMBERS[2]],
-    ["21-12-2026 to 22-12-2026", "Final review of the report, logbook and video", MEMBERS[0]],
-], [4.0, 9.6, 2.8], size=9)
 
 # ================================================================== bibliography
 H1("Bibliography / References")
