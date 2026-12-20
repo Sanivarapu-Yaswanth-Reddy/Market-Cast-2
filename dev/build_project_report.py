@@ -21,6 +21,16 @@ from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
 
 OUT = sys.argv[1]
+
+# names come from the git-ignored dev/report_people.json (dev/report_people.example.json is the public stand-in)
+import json
+_pf = os.path.join(os.path.dirname(os.path.abspath(__file__)), "report_people.json")
+if not os.path.exists(_pf):
+    _pf = _pf.replace("report_people.json", "report_people.example.json")
+with open(_pf, encoding="utf-8") as _f:
+    PEOPLE = json.load(_f)
+MEMBERS = PEOPLE["members"]
+MEMBERS_TEXT = ", ".join(MEMBERS[:-1]) + " and " + MEMBERS[-1]
 HERE = os.path.dirname(os.path.abspath(__file__))
 A = os.path.join(HERE, "report_assets")
 ICON = os.path.join(A, "dps_logo.png")   # school logo
@@ -343,10 +353,15 @@ p.paragraph_format.space_after = Pt(2)
 t = doc.add_table(rows=3, cols=2)
 t.style = "Table Grid"
 t.alignment = WD_TABLE_ALIGNMENT.CENTER
-for i, lab in enumerate(("NAME OF THE STUDENT", "CLASS / SECTION", "ROLL NO.")):
+for i, (lab, val) in enumerate((("NAME OF THE TEAM", PEOPLE["team_name"]), ("CLASS", PEOPLE["class"]),
+                                ("TEAM MEMBERS", "\n".join(MEMBERS)))):
     t.rows[i].cells[0].text = ""
     r = t.rows[i].cells[0].paragraphs[0].add_run(lab)
     r.bold, r.font.size = True, Pt(9.5)
+    t.rows[i].cells[1].text = val
+    for q in t.rows[i].cells[1].paragraphs:
+        for rr in q.runs:
+            rr.font.size = Pt(10)
     t.rows[i].cells[0].width, t.rows[i].cells[1].width = Cm(5.5), Cm(8.5)
     t.rows[i].height = Cm(0.9)
 
@@ -356,8 +371,8 @@ p.add_run().add_break(WD_BREAK.PAGE)
 gap(4)
 P("**CERTIFICATE**", "center", size=15).runs[0].underline = True
 gap(2)
-p = P("This is to certify that ____________________________ bearing Roll number ___________ of class ______ "
-      "section ______ has completed the computer science investigatory project titled **“MarketCast: A "
+p = P("This is to certify that **" + PEOPLE["team_name"] + "** (" + MEMBERS_TEXT + ") of class " + PEOPLE["class"] +
+      " have completed the computer science investigatory project titled **“MarketCast: A "
       "Probabilistic Scenario Engine for Indian Equities”** prescribed by the CBSE under the AISSCE practical "
       "course of this school during the academic year " + YEAR + ".")
 p.paragraph_format.line_spacing = 2.0
@@ -383,20 +398,21 @@ gap(4)
 P("**ACKNOWLEDGEMENT**", "center", size=15)
 gap(1)
 for text in (
-    "I would like to express my sincere gratitude to my teacher, ______________________, PGT Computer Science, and "
-    "to our principal, ______________________, for giving me the opportunity to work on this project, "
-    "“MarketCast: A Probabilistic Scenario Engine for Indian Equities”. Working on it taught me a great "
+    "We would like to express our sincere gratitude to our teacher, " + PEOPLE["teacher"] + ", PGT Computer Science, "
+    "and to our principal, " + PEOPLE["principal"] + ", for giving us the opportunity to work on this project, "
+    "“MarketCast: A Probabilistic Scenario Engine for Indian Equities”. Working on it taught us a great "
     "deal about programming, data engineering, machine learning, statistics and the honest testing of a model, and "
-    "I am truly thankful to them.",
-    "I would also like to thank my parents and friends, who supported and encouraged me through the long months of "
-    "collecting data, training and testing, and who helped me finish this project within the limited time frame.",
+    "we are truly thankful to them.",
+    "We would also like to thank our parents and friends, who supported and encouraged us through the long months of "
+    "collecting data, training and testing, and who helped us finish this project within the limited time frame.",
 ):
     p = P(text, italic=True)
     p.paragraph_format.first_line_indent = Cm(1.2)
     p.paragraph_format.line_spacing = 1.8
 gap(2)
-for lab in ("Name of the Student", "Class / Section", "Roll Number", "Signature"):
-    p = P(f"**{lab}**\t:", "left")
+for lab, val in (("Name of the Team", PEOPLE["team_name"]), ("Class", PEOPLE["class"]),
+                 ("Team Members", MEMBERS_TEXT), ("Signature", "")):
+    p = P(f"**{lab}**\t: {val}", "left")
     p.paragraph_format.tab_stops.add_tab_stop(Cm(5))
     p.paragraph_format.space_after = Pt(14)
 
@@ -1074,6 +1090,26 @@ bullets([
     "**Live verdict on HAR-IV:** decide in about April 2027, from the ledger, whether India VIX helps single stocks.",
     "**Mobile app:** a phone version of the hub with alerts when a range is broken.",
 ])
+
+# ================================================================== project log
+H1("Project Log")
+P("The work was done between 2 November and 22 December 2026. The table is the team's log; the full plan, meeting "
+  "minutes and communication rules are in the AI Project Logbook.")
+table(["Date", "Work done", "By"], [
+    ["02-11-2026 to 08-11-2026", "Readings on AI weather models and volatility research; set up the project folder, Python environments and Git", MEMBERS[0] + "; " + MEMBERS[1]],
+    ["09-11-2026 to 11-11-2026", "Background reading on NSE data and SEBI rules; team meeting to choose the problem", MEMBERS[0]],
+    ["12-11-2026 to 15-11-2026", "Users and their problems, empathy map, brainstorming of solutions", MEMBERS[2]],
+    ["16-11-2026 to 17-11-2026", "Product spec, data contract and model architecture written", MEMBERS[0]],
+    ["13-11-2026 to 20-11-2026", "Data collection and preparation: NSE, FRED, IIMA, RBI, NSDL; splits, bonuses, survivorship, point-in-time stamps", MEMBERS[1]],
+    ["26-11-2026 to 02-12-2026", "Baselines, first cloud training of the graph Transformer, hybrid model for long horizons", MEMBERS[0] + "; " + MEMBERS[1]],
+    ["03-12-2026 to 05-12-2026", "MarketCast-Q heads and calibration; intraday 15-minute bars from Angel One", MEMBERS[0] + "; " + MEMBERS[1]],
+    ["05-12-2026 to 06-12-2026", "Pre-registered gates on folds F5–F7; review, bug fixes and the fresh-years check", MEMBERS[3]],
+    ["06-12-2026 to 08-12-2026", "Research dashboard and the live trader’s hub", MEMBERS[0] + "; " + MEMBERS[1]],
+    ["08-12-2026 to 12-12-2026", "Live hub tests (HAR-X, confidence ranges, option-implied volatility); users test the prototype; market-mood test", MEMBERS[3]],
+    ["13-12-2026 to 14-12-2026", "Project report and logbook written", MEMBERS[0]],
+    ["13-12-2026 to 20-12-2026", "Video script, demo recordings, narration and editing", MEMBERS[2]],
+    ["21-12-2026 to 22-12-2026", "Final review of the report, logbook and video", MEMBERS[0]],
+], [4.0, 9.6, 2.8], size=9)
 
 # ================================================================== bibliography
 H1("Bibliography / References")
