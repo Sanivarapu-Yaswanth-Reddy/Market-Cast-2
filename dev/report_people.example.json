@@ -8,7 +8,8 @@
   "Member 1",
   "Member 2",
   "Member 3",
-  "Member 4"
+  "Member 4",
+  "Member 5"
  ],
  "roles": {
   "Leader": "Member name",
@@ -17,5 +18,27 @@
   "Designer and prototype builder": "Member name",
   "Communications leader and video producer": "Member name",
   "Testing": "Member name"
- }
+ },
+ "students": [
+  {
+   "name": "Member 1",
+   "class": "XII-A"
+  },
+  {
+   "name": "Member 2",
+   "class": "XII-A"
+  },
+  {
+   "name": "Member 3",
+   "class": "XII-A"
+  },
+  {
+   "name": "Member 4",
+   "class": "XII-A"
+  },
+  {
+   "name": "Member 5",
+   "class": "XII-A"
+  }
+ ]
 }

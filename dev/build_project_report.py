@@ -31,6 +31,10 @@ with open(_pf, encoding="utf-8") as _f:
     PEOPLE = json.load(_f)
 MEMBERS = PEOPLE["members"]
 MEMBERS_TEXT = ", ".join(MEMBERS[:-1]) + " and " + MEMBERS[-1]
+# optional 2nd argument: a student's name -> an individual copy (own name and class on the cover, certificate, details)
+STUDENT = None
+if len(sys.argv) > 2:
+    STUDENT = next(x for x in PEOPLE["students"] if x["name"] == sys.argv[2])
 HERE = os.path.dirname(os.path.abspath(__file__))
 A = os.path.join(HERE, "report_assets")
 ICON = os.path.join(A, "dps_logo.png")   # school logo
@@ -353,8 +357,11 @@ p.paragraph_format.space_after = Pt(2)
 t = doc.add_table(rows=3, cols=2)
 t.style = "Table Grid"
 t.alignment = WD_TABLE_ALIGNMENT.CENTER
-for i, (lab, val) in enumerate((("NAME OF THE TEAM", PEOPLE["team_name"]), ("CLASS", PEOPLE["class"]),
-                                ("TEAM MEMBERS", "\n".join(MEMBERS)))):
+_cover_rows = ((("NAME OF THE STUDENT", STUDENT["name"]), ("CLASS", STUDENT["class"]),
+                ("PROJECT TEAM", PEOPLE["team_name"] + ":\n" + "\n".join(MEMBERS))) if STUDENT else
+               (("NAME OF THE TEAM", PEOPLE["team_name"]), ("CLASS", PEOPLE["class"]),
+                ("TEAM MEMBERS", "\n".join(MEMBERS))))
+for i, (lab, val) in enumerate(_cover_rows):
     t.rows[i].cells[0].text = ""
     r = t.rows[i].cells[0].paragraphs[0].add_run(lab)
     r.bold, r.font.size = True, Pt(9.5)
@@ -371,8 +378,11 @@ p.add_run().add_break(WD_BREAK.PAGE)
 gap(4)
 P("**CERTIFICATE**", "center", size=15).runs[0].underline = True
 gap(2)
-p = P("This is to certify that **" + PEOPLE["team_name"] + "** (" + MEMBERS_TEXT + ") of class " + PEOPLE["class"] +
-      " have completed the computer science investigatory project titled **“MarketCast: A "
+_cert_who = (("**" + STUDENT["name"] + "** of class **" + STUDENT["class"] + "**, a member of the project team " +
+              PEOPLE["team_name"] + " (" + MEMBERS_TEXT + "), has") if STUDENT else
+             ("**" + PEOPLE["team_name"] + "** (" + MEMBERS_TEXT + ") of class " + PEOPLE["class"] + " have"))
+p = P("This is to certify that " + _cert_who +
+      " completed the computer science investigatory project titled **“MarketCast: A "
       "Probabilistic Scenario Engine for Indian Equities”** prescribed by the CBSE under the AISSCE practical "
       "course of this school during the academic year " + YEAR + ".")
 p.paragraph_format.line_spacing = 2.0
@@ -410,8 +420,11 @@ for text in (
     p.paragraph_format.first_line_indent = Cm(1.2)
     p.paragraph_format.line_spacing = 1.8
 gap(2)
-for lab, val in (("Name of the Team", PEOPLE["team_name"]), ("Class", PEOPLE["class"]),
-                 ("Team Members", "; ".join(m.replace(" ", "\u00a0") for m in MEMBERS)), ("Signature", "")):
+_team_nb = "; ".join(m.replace(" ", "\u00a0") for m in MEMBERS)
+for lab, val in ((("Name of the Student", STUDENT["name"]), ("Class", STUDENT["class"]),
+                  ("Project Team", PEOPLE["team_name"] + ": " + _team_nb), ("Signature", "")) if STUDENT else
+                 (("Name of the Team", PEOPLE["team_name"]), ("Class", PEOPLE["class"]),
+                  ("Team Members", _team_nb), ("Signature", ""))):
     p = P(f"**{lab}**\t: {val}", "left")
     p.paragraph_format.tab_stops.add_tab_stop(Cm(5))
     p.paragraph_format.left_indent = Cm(5)            # hanging indent: a long value wraps under itself, not under the label
@@ -442,7 +455,7 @@ table(["Date", "Work done", "By"], [
     ["06-12-2026 to 08-12-2026", "Research dashboard and the live trader’s hub", MEMBERS[0] + "; " + MEMBERS[1]],
     ["08-12-2026 to 12-12-2026", "Live hub tests (HAR-X, confidence ranges, option-implied volatility); users test the prototype; market-mood test", MEMBERS[3]],
     ["13-12-2026 to 14-12-2026", "Project report and logbook written", MEMBERS[0]],
-    ["13-12-2026 to 20-12-2026", "Video script, demo recordings, narration and editing", MEMBERS[2]],
+    ["13-12-2026 to 20-12-2026", "Video script, demo recordings, narration and editing", MEMBERS[2] + "; " + MEMBERS[4]],
     ["21-12-2026 to 22-12-2026", "Final review of the report, logbook and video", MEMBERS[0]],
 ], [4.0, 9.6, 2.8], size=9)
 

@@ -136,16 +136,50 @@
   .mini .t { font-weight: 600; font-size: 13px; }
   .mini .s { font-size: 12px; color: var(--ink2); }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+  /* ---- polish: brand header, sticky controls, About link, footer, button states ---- */
+  header { padding-top: 22px; }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand .mark { width: 28px; height: 28px; border-radius: 8px; flex: none;
+                 background: linear-gradient(135deg, var(--band-inner), var(--median)); box-shadow: inset 0 0 0 1px rgba(255,255,255,.25); }
+  .navlinks { display: flex; gap: 16px; align-items: center; }
+  .navlinks a, .tabs a.tab { color: var(--accent); text-decoration: none; font-size: 13px; }
+  .navlinks a:hover, .tabs a.tab:hover { text-decoration: underline; }
+  .controls { position: sticky; top: 0; z-index: 4; background: var(--page); padding-bottom: 2px; }
+  @media (max-width: 900px) { .controls { position: static; } }
+  .tabs a.tab { margin-left: auto; padding: 9px 12px; white-space: nowrap; color: var(--ink2); border-bottom: 2px solid transparent; }
+  .tabs a.tab:hover { color: var(--ink); text-decoration: none; }
+  select, input { transition: border-color .15s, box-shadow .15s; }
+  select:hover, input:hover { border-color: var(--muted); }
+  button.primary { min-width: 132px; transition: filter .15s; }
+  button.primary:hover:not(:disabled) { filter: brightness(1.08); }
+  button.primary.busy::after { content: ""; display: inline-block; width: 11px; height: 11px; margin-left: 8px; vertical-align: -1px;
+                               border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .card { box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+  .tile { transition: transform .15s, border-color .15s; }
+  .tile:hover { transform: translateY(-1px); border-color: var(--axis); }
+  tbody tr:hover td { background: var(--wash); }
+  .seg button:hover:not([aria-pressed="true"]) { color: var(--ink); }
+  #status:not(:empty)::before { content: "●"; color: var(--accent); margin-right: 6px; font-size: 9px; vertical-align: 1px; }
+  footer.site { max-width: 1280px; padding: 0 24px 36px; color: var(--ink2); font-size: 12px; }
+  footer.site a { color: var(--accent); }
+  @media (max-width: 600px) { header, main, footer.site { padding-left: 14px; padding-right: 14px; } h1 { font-size: 19px; } }
 </style>
 </head>
 <body>
 <header>
-  <div class="row" style="justify-content:space-between"><h1>MarketCast</h1><a href="/hub" style="color:var(--accent)">Trader's hub: live volatility →</a></div>
+  <div class="row" style="justify-content:space-between">
+    <div class="brand"><span class="mark" aria-hidden="true"></span><h1>MarketCast</h1></div>
+    <nav class="navlinks"><a href="/hub">Trader's hub: live volatility →</a>
+      <a href="https://github.com/Sanivarapu-Yaswanth-Reddy/Market-Cast-2" target="_blank" rel="noopener">GitHub ↗</a></nav>
+  </div>
   <p class="sub">A scenario viewer for Indian equities. It simulates hundreds of possible futures and shows the spread, like a weather
     forecast shows a chance of rain. Internal research only: ranges and odds, never buy or sell calls.</p>
 </header>
 <main>
   <!-- One filter row for the whole page: every tab that reads scenarios reads the same set. -->
+  <div class="controls">
   <div class="filters">
     <label>Scenario source <select id="source"></select></label>
     <label>Decision date <input type="date" id="date"></label>
@@ -166,6 +200,8 @@
     <button role="tab" aria-selected="false" data-tab="volatility">Volatility</button>
     <button role="tab" aria-selected="false" data-tab="scores">Model scores</button>
     <button role="tab" aria-selected="false" data-tab="training">Training</button>
+    <a class="tab" href="https://github.com/Sanivarapu-Yaswanth-Reddy/Market-Cast-2" target="_blank" rel="noopener" title="Open the project's source code on GitHub">About ↗</a>
+  </div>
   </div>
 
   <!-- ============================================================ portfolio -->
@@ -318,6 +354,8 @@
     <div id="runs"></div>
   </section>
 </main>
+<footer class="site">MarketCast shows ranges and odds of price moves for learning and research; it gives no buy or sell calls.
+  <a href="https://github.com/Sanivarapu-Yaswanth-Reddy/Market-Cast-2" target="_blank" rel="noopener">About the project and source code on GitHub ↗</a></footer>
 <div class="tip" id="tip"></div>
 
 <script>
@@ -583,7 +621,7 @@ function render(d) {
   notice(warn.join(" "), warn.length ? "warn" : "");
 }
 async function run() {
-  const b = $("run"); b.disabled = true;
+  const b = $("run"); b.disabled = true; b.classList.add("busy");
   ["portfolio-out", "market-out"].forEach(id => $(id).classList.add("stale"));
   $("status").textContent = $("source").value === "B1" ? "Simulating…" : "Simulating… a trained model takes minutes the first time for a date on this PC (fewer scenarios is faster); repeats are instant.";
   try {
@@ -591,7 +629,15 @@ async function run() {
     render(await api("/api/report", { source: $("source").value, date: $("date").value, horizon: HORIZON, n_paths: +$("paths").value, holdings }));
   } catch (e) { notice(e.message, "err"); $("status").textContent = ""; }
   ["portfolio-out", "market-out"].forEach(id => $(id).classList.remove("stale"));
-  b.disabled = false;
+  b.disabled = false; b.classList.remove("busy");
+  saveSettings();
+}
+// remembered between visits: scenario source, look-ahead, scenario count (never anything personal)
+function saveSettings() {
+  try { localStorage.setItem("mc-dash", JSON.stringify({ source: $("source").value, horizon: HORIZON, paths: $("paths").value })); } catch (e) {}
+}
+function loadSettings() {
+  try { return JSON.parse(localStorage.getItem("mc-dash") || "{}"); } catch (e) { return {}; }
 }
 
 // ---------------------------------------------------------------- scores and training tabs
@@ -749,6 +795,7 @@ function initVolControls() {
 // ---------------------------------------------------------------- wiring
 let runsTimer = null;
 document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
+  history.replaceState(null, "", "#" + b.dataset.tab);
   document.querySelectorAll(".tabs button").forEach(x => x.setAttribute("aria-selected", x === b));
   document.querySelectorAll("section[role=tabpanel]").forEach(s => s.classList.toggle("on", s.id === "tab-" + b.dataset.tab));
   clearInterval(runsTimer);
@@ -776,6 +823,15 @@ $("date").onchange = () => loadCompanies().catch(e => notice(e.message, "err"));
     $("paths").innerHTML = META.paths.map(p => `<option ${p === 256 ? "selected" : ""}>${p}</option>`).join("");
     const d = $("date"); d.min = META.first_date; d.max = META.last_date; d.value = "2025-06-30";
     initVolControls();
+    const saved = loadSettings();                         // restore last used source / look-ahead / scenario count
+    if (saved.source && META.sources.some(s => s.id === saved.source)) $("source").value = saved.source;
+    if (saved.paths && META.paths.includes(+saved.paths)) $("paths").value = saved.paths;
+    if (saved.horizon && META.horizons.includes(+saved.horizon)) {
+      HORIZON = +saved.horizon;
+      segmented($("horizon"), META.horizons.map(h => [h, h === 5 ? "1 week" : h === 10 ? "2 weeks" : h === 20 ? "1 month" : h + " days"]), HORIZON, v => { HORIZON = +v; });
+    }
+    const wanted = document.querySelector(`.tabs button[data-tab="${location.hash.slice(1)}"]`);   // e.g. /#volatility
+    if (wanted) wanted.click();
     await loadCompanies(); await run();
   } catch (e) { notice("Could not start: " + e.message, "err"); }
 })();
