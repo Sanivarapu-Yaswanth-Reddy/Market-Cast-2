@@ -380,7 +380,7 @@ p.paragraph_format.space_after = Pt(2)
 t = doc.add_table(rows=3, cols=2)
 t.style = "Table Grid"
 t.alignment = WD_TABLE_ALIGNMENT.CENTER
-_cover_rows = ((("NAME OF THE STUDENT", STUDENT["name"] + " (" + PEOPLE["team_name"] + ")"), ("CLASS", STUDENT["class"]),
+_cover_rows = ((("NAME OF THE STUDENT", STUDENT["name"]), ("CLASS", STUDENT["class"]),
                 ("PROJECT TEAM", "\n".join(MEMBERS))) if STUDENT else
                (("NAME OF THE TEAM", PEOPLE["team_name"]), ("CLASS", PEOPLE["class"]),
                 ("TEAM MEMBERS", "\n".join(MEMBERS))))
@@ -402,8 +402,8 @@ p.add_run().add_break(WD_BREAK.PAGE)
 gap(4)
 P("**CERTIFICATE**", "center", size=15).runs[0].underline = True
 gap(2)
-_cert_who = (("**" + STUDENT["name"] + "** of class **" + STUDENT["class"] + "**, a member of the project team **" +
-              PEOPLE["team_name"] + "** (" + MEMBERS_TEXT + "), has") if STUDENT else
+_cert_who = (("**" + STUDENT["name"] + "** of class **" + STUDENT["class"] + "**, a member of the project team (" +
+              MEMBERS_TEXT + "), has") if STUDENT else
              ("**" + PEOPLE["team_name"] + "** (" + MEMBERS_TEXT + ") of class " + PEOPLE["class"] + " have"))
 p = P("This is to certify that " + _cert_who +
       " completed the computer science investigatory project titled **“MarketCast: A "
@@ -445,7 +445,7 @@ for text in (
     p.paragraph_format.line_spacing = 1.8
 gap(2)
 _team_nb = "; ".join(m.replace(" ", "\u00a0") for m in MEMBERS)
-for lab, val in ((("Name of the Student", STUDENT["name"] + " (" + PEOPLE["team_name"] + ")"), ("Class", STUDENT["class"]),
+for lab, val in ((("Name of the Student", STUDENT["name"]), ("Class", STUDENT["class"]),
                   ("Project Team", _team_nb), ("Signature", "")) if STUDENT else
                  (("Name of the Team", PEOPLE["team_name"]), ("Class", PEOPLE["class"]),
                   ("Team Members", _team_nb), ("Signature", ""))):
