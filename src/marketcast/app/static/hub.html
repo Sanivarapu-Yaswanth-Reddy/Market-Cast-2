@@ -100,6 +100,26 @@
   .tip { position: fixed; pointer-events: none; background: var(--surface); color: var(--ink); border: 1px solid var(--axis); border-radius: 8px;
          padding: 6px 9px; font-size: 12px; box-shadow: 0 2px 10px rgba(0,0,0,.15); display: none; z-index: 5; white-space: nowrap; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+  /* ---- section identity: one quiet hue per section (never the charts' blue / orange, which carry meaning) ---- */
+  .card { border-color: color-mix(in srgb, var(--sec) 24%, var(--border));
+          background: linear-gradient(180deg, color-mix(in srgb, var(--sec) 9%, var(--surface)), var(--surface) 84px); }
+  .card h2::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 9px; border-radius: 3px;
+                     background: var(--sec); box-shadow: 0 0 0 3px color-mix(in srgb, var(--sec) 20%, transparent); vertical-align: 1px; }
+  .tile { background: color-mix(in srgb, var(--sec) 6%, var(--surface)); border-color: color-mix(in srgb, var(--sec) 24%, var(--border)); }
+  .tile .k { font-weight: 600; color: color-mix(in srgb, var(--sec) 55%, var(--ink)); }
+  main { --sec: #0d8a7d; }
+  main .card { --sec: #7a5cc4; }
+  main .card ~ .card { --sec: #b0487f; }
+  main .card ~ .card ~ .card { --sec: #66802b; }
+  main .card ~ .card ~ .card ~ .card { --sec: #5c7490; }
+  @media (prefers-color-scheme: dark) {
+    main { --sec: #3fb8a9; }
+    main .card { --sec: #a58be6; }
+    main .card ~ .card { --sec: #db83b2; }
+    main .card ~ .card ~ .card { --sec: #a3bd5e; }
+    main .card ~ .card ~ .card ~ .card { --sec: #93aac4; }
+  }
 </style>
 </head>
 <body>

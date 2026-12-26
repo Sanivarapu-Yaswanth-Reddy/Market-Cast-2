@@ -341,8 +341,8 @@ def folds():
 
 # ---------------------------------------------------------------- 8. flowchart (one evening)
 def flowchart():
-    fig, ax = canvas(5.4, 9.2)
-    H = 100 * 9.2 / 5.4
+    fig, ax = canvas(5.4, 9.8)
+    H = 100 * 9.8 / 5.4
     cx = 50
 
     def oval(y, t):
@@ -362,9 +362,10 @@ def flowchart():
         ("p", "Top up Angel One 15-minute bars\n(resume each stock from its last bar)"),
         ("p", "Rebuild derived tables in order: panel, calendar,\nmaster, universe, sectors, derivatives, targets"),
         ("d", "Did any past\ncell change?"),
-        ("p", "Build features for day t (only facts with\navailable_at <= 15:30 IST on t)"),
-        ("p", "Trunk pass -> Q heads -> calibration ->\nfactor t-copula: 1,000 paths per stock"),
-        ("p", "Read outputs: ranges, volatility, trend odds,\nsector exposure; write report and hashed ledger"),
+        ("p", "Write the nightly report; data is ready"),
+        ("g", "When the user asks for a forecast: build features\nfor day t (facts known by 15:30 IST on t only)"),
+        ("p", "Trunk pass -> Q heads -> calibration ->\nfactor t-copula: up to 1,000 paths per stock"),
+        ("p", "Read outputs: ranges, volatility, trend odds,\nsector exposure"),
     ]
     yy = y
     for kind, t in steps:
@@ -381,7 +382,7 @@ def flowchart():
             ax.text(cx + 2, yy - 2.2, "no", fontsize=7.2, color=GREY, style="italic")
     yy -= 12
     arrow(ax, cx, yy + 12, cx, yy + 6.5)
-    oval(yy, "End: frozen before 09:15")
+    oval(yy, "End: results on the dashboard")
     save(fig, "fig_flowchart.png")
 
 
@@ -600,9 +601,9 @@ def timeline():
     steps = [
         (8, "15:30", "Market closes", "data cut-off:\nnothing later\nmay be used", "ent"),
         (27, "evening", "NSE files out", "archives, F&O,\nindices, FRED", "ent"),
-        (46, "19:00", "Nightly run", "rebuild tables,\nrun the model", "proc"),
-        (65, "night", "Forecast frozen", "written to the\nSHA-256 ledger", "dec"),
-        (84, "09:15", "Next session", "forecast already\nlocked; truth unfolds", "grey"),
+        (46, "19:00", "Nightly run", "rebuild tables,\ncheck history", "proc"),
+        (65, "later", "Forecast run", "up to 1,000 paths,\nwhen the user asks", "dec"),
+        (84, "09:15", "Next session", "live hub updates;\nits forecasts are hashed", "grey"),
     ]
     for x, t, head, sub, k in steps:
         fc, ec, tc = STYLE[k]
@@ -612,7 +613,7 @@ def timeline():
         ax.text(x, y + 6.2, head, ha="center", va="bottom", fontsize=7.6, fontweight="bold", color=INK)
         ax.text(x, y - 5, sub, ha="center", va="top", fontsize=6.6, color=GREY, linespacing=1.2)
     ax.annotate("", xy=(97.5, y), xytext=(93, y), arrowprops=dict(arrowstyle="-|>", color=GREY, lw=1.6))
-    ax.text(50, 0.5, "When the outcome is known, the forecast is scored automatically and added to the track record",
+    ax.text(50, 0.5, "When the outcome is known, each hub forecast is scored automatically and added to the track record",
             ha="center", fontsize=6.8, style="italic", color=TEAL)
     save(fig, "fig_timeline.png")
 

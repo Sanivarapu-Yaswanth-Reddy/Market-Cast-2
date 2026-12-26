@@ -1,7 +1,7 @@
 # MarketCast
 
-**A probabilistic scenario engine for Indian equities.** Every evening MarketCast reads only what was known at the
-15:30 IST close, imagines **1,000 possible futures** for about 500 of the most traded NSE stocks at once, and turns
+**A probabilistic scenario engine for Indian equities.** For a chosen trading day, MarketCast reads only what was known at the
+15:30 IST close, imagines **up to 1,000 possible futures** for about 500 of the most traded NSE stocks at once, and turns
 them into ranges: how far prices could move, the odds of a dip, and which sectors carry the risk.
 It forecasts **risk, not direction**, and never says buy or sell.
 

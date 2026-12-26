@@ -15,7 +15,9 @@ while IFS= read -r name; do
 done < <(tr -d "\r" < /tmp/students.txt)
 python - <<'PY'
 import fitz, glob, os
-files = sorted(glob.glob("reports/project_report/individual/*.pdf"))
+import json
+files = ["reports/project_report/individual/MarketCast_Investigatory_Project_" + s["name"].replace(".", "").replace(" ", "_") + ".pdf"
+         for s in json.load(open("dev/report_people.json", encoding="utf-8"))["students"]]   # in the order of the people file
 out = fitz.open(); toc = []
 for f in files:
     d = fitz.open(f); toc.append([1, os.path.basename(f)[len("MarketCast_Investigatory_Project_"):-4].replace("_", " "), len(out) + 1]); out.insert_pdf(d)

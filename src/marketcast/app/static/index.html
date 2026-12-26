@@ -165,6 +165,29 @@
   footer.site { max-width: 1280px; padding: 0 24px 36px; color: var(--ink2); font-size: 12px; }
   footer.site a { color: var(--accent); }
   @media (max-width: 600px) { header, main, footer.site { padding-left: 14px; padding-right: 14px; } h1 { font-size: 19px; } }
+
+  /* ---- section identity: one quiet hue per section (never the charts' blue / orange, which carry meaning) ---- */
+  .card { border-color: color-mix(in srgb, var(--sec) 24%, var(--border));
+          background: linear-gradient(180deg, color-mix(in srgb, var(--sec) 9%, var(--surface)), var(--surface) 84px); }
+  .card h2::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 9px; border-radius: 3px;
+                     background: var(--sec); box-shadow: 0 0 0 3px color-mix(in srgb, var(--sec) 20%, transparent); vertical-align: 1px; }
+  .tile { background: color-mix(in srgb, var(--sec) 6%, var(--surface)); border-color: color-mix(in srgb, var(--sec) 24%, var(--border)); }
+  .tile .k { font-weight: 600; color: color-mix(in srgb, var(--sec) 55%, var(--ink)); }
+  #tab-portfolio, .tabs button[data-tab="portfolio"] { --sec: #0d8a7d; }
+  #tab-market, .tabs button[data-tab="market"] { --sec: #7a5cc4; }
+  #tab-volatility, .tabs button[data-tab="volatility"] { --sec: #b0487f; }
+  #tab-scores, .tabs button[data-tab="scores"] { --sec: #66802b; }
+  #tab-training, .tabs button[data-tab="training"] { --sec: #5c7490; }
+  @media (prefers-color-scheme: dark) {
+    #tab-portfolio, .tabs button[data-tab="portfolio"] { --sec: #3fb8a9; }
+    #tab-market, .tabs button[data-tab="market"] { --sec: #a58be6; }
+    #tab-volatility, .tabs button[data-tab="volatility"] { --sec: #db83b2; }
+    #tab-scores, .tabs button[data-tab="scores"] { --sec: #a3bd5e; }
+    #tab-training, .tabs button[data-tab="training"] { --sec: #93aac4; }
+  }
+  .tabs button { border-radius: 8px 8px 0 0; transition: background .15s; }
+  .tabs button:hover { background: color-mix(in srgb, var(--sec) 8%, transparent); }
+  .tabs button[aria-selected="true"] { border-bottom-color: var(--sec); background: color-mix(in srgb, var(--sec) 13%, transparent); }
 </style>
 </head>
 <body>

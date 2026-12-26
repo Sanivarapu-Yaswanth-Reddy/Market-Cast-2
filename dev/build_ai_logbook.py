@@ -386,14 +386,14 @@ def code(text):
 
 # ================================================================== 1. INTRODUCTION
 H1(1, "Introduction", first=True)
-para("**MarketCast** is an AI system that forecasts the **risk** of the Indian stock market. Every evening after the "
-     "market closes it reads only what was known at 15:30 that day, imagines **1,000 possible futures** for about "
+para("**MarketCast** is an AI system that forecasts the **risk** of the Indian stock market. For a chosen trading "
+     "day it reads only what was known at 15:30 that day, imagines **up to 1,000 possible futures** for about "
      "**500 of the most traded NSE stocks** at the same time, and turns them into ranges, volatility, the odds that the "
      "Nifty 50 goes up, sideways or down, and the sectors most exposed to a fall. It never gives buy or sell tips. The "
      "idea comes from the newest AI weather models (GraphCast, GenCast, WeatherNext), which forecast many possible "
      "skies instead of one.")
 tiles([("21 years", "of survivorship-free NSE data"), ("8.69 M", "daily price rows"),
-       ("~500", "stocks forecast together"), ("1,000", "possible futures every evening"),
+       ("~500", "stocks forecast together"), ("1,000", "possible futures per forecast, by design"),
        ("17.3 M", "learned numbers (parameters)"), ("−45%", "volatility error vs GARCH, fresh years")])
 
 H2("Who is in your team and what are their roles?")
@@ -413,7 +413,7 @@ table(["Role", "Role description", "Team member name"], [
 ], [4.2, 9.2, 3.0], size=9.5)
 
 H2("1.1 Project Plan")
-para("All work took place between **2 November and 22 December 2026**. Rows without actual dates are still ahead.",
+para("All work took place between **2 November and 22 December 2026**. Blank cells are for the team to fill in.",
      size=10, italic=True, color=GREY).paragraph_format.keep_with_next = True
 plan = [
     ["Preparing for the project", "Coursework and readings: AI weather models, volatility research", "02-11-2026", "06-11-2026", "15 hours", "02-11-2026", "07-11-2026", "18 hours", "Leader"],
@@ -651,9 +651,9 @@ figure("fig_fan.png", "How 1,000 possible futures become one honest range (illus
 para("The last layer is ordinary code: price ranges, Value-at-Risk, chance of a 5 % or 10 % dip, Nifty trend odds and "
      "each sector’s share of the risk. Every answer comes from the **same 1,000 paths**, so the answers can never "
      "contradict each other.")
-H2("5.5 How the system works every evening")
+H2("5.5 How the system is run")
 figure("fig_timeline.png", "The rhythm of one forecast")
-figure("fig_flowchart.png", "The nightly run, step by step", width=11)
+figure("fig_flowchart.png", "The nightly data run and a forecast, step by step", width=11)
 
 # ================================================================== 6. DATA
 H1(6, "Data")
@@ -662,7 +662,7 @@ table(["Data", "What it contains", "Size / period"], [
     ["NSE cash prices (bhavcopy)", "Daily open, high, low, close, volume, turnover", "8,686,602 rows, 4,210 securities, 2005–2026"],
     ["NSE delivery data", "Share of traded shares actually delivered", "2005–2026"],
     ["NSE futures and options", "Open interest, put-call ratio, implied volatility", "2010–2026"],
-    ["NSE indices", "About 145 indices including the Nifty 50 and India VIX", "2005–2026"],
+    ["NSE indices", "About 150 indices including the Nifty 50 and India VIX", "2012–2026"],
     ["Global data (FRED)", "About 40 series: US rates, crude oil, the dollar, credit spreads", "2005–2026"],
     ["IIMA, RBI, NSDL", "Indian factor returns, policy rates, foreign investor flows", "2005–2026"],
     ["Angel One 15-minute bars", "Intraday prices for 1,696 stocks", "Oct 2016–2026"],
@@ -693,7 +693,7 @@ figure("fig_dfd.png", "How data flows through MarketCast (Level 1 data flow diag
 H1(7, "Prototype")
 H2("7.1 AI tools for building our prototype")
 table(["Tool", "What we used it for"], [
-    ["Python 3.11", "All the code: about 17,000 lines in 19 packages"],
+    ["Python 3.11", "All the code: about 17,000 lines in 14 packages"],
     ["PyTorch", "The encoder, graph processor, noise network and heads (our own graph attention layer)"],
     ["Google Cloud Vertex AI", "Rented NVIDIA L4 and T4 GPUs to train the 17.3 M-parameter trunk (budget capped at US$290)"],
     ["pandas, NumPy, DuckDB, Parquet", "Fast storage and queries over 8.69 million rows on a laptop"],
@@ -702,10 +702,10 @@ table(["Tool", "What we used it for"], [
 ], [5.2, 11.2], size=9.5)
 H2("7.2 AI tools for building our solution")
 table(["Part of the solution", "How it was built"], [
-    ["Nightly updater", "A Windows scheduled task at 19:00 on weekdays: download, rebuild, check the past did not change, forecast"],
+    ["Nightly updater", "A Windows scheduled task at 19:00 on weekdays: download, rebuild, check the past did not change"],
     ["Research dashboard", "HTML, CSS and JavaScript pages served by Python on the user’s own computer"],
     ["Trader’s hub", "HAR volatility models on Angel One 15-minute bars, updated during the day"],
-    ["Forecast ledger", "Every live forecast written before the outcome and chained with SHA-256 hashes"],
+    ["Forecast ledger", "Every live hub forecast written before the outcome and chained with SHA-256 hashes"],
 ], [4.4, 12.0], size=9.5)
 H2("7.3 Training the model")
 box(["**Stage 1 (trunk):** trained for each fold on cloud GPUs; every run is logged with its settings, data and code version.",
@@ -737,7 +737,7 @@ box(["**Research user:** used the dashboard and the trader’s hub every trading
      "**Automated tester:** 260 tests in 35 files (all passing on 13-12-2026) check the data rules and the model maths after every change.",
      "**History as a tester:** every version was scored on years it never saw (walk-forward folds, 2017–2025) "
      "and finally on fresh years 2024–25.",
-     "**The live ledger:** every forecast since December 2026 is stored before the outcome and scored automatically."],
+     "**The live ledger:** every hub forecast since December 2026 is stored before the outcome and scored automatically."],
     bullets=True)
 H2("8.2 Observations of users who tested the prototype")
 figure("fig_results.png", "Return skill fades on fresh years; volatility skill holds (negative = better than baseline)")
@@ -752,7 +752,7 @@ note("Key result", "MarketCast forecasts **how much** stocks will move far bette
 box(["The users found the **ranges and dip odds** the most useful part, and the **track record page** the reason to trust them.",
      "Ranking stocks by forecast volatility matched reality with correlation **0.74**, against 0.64 for the usual EWMA method.",
      "The 80 % ranges were right at two weeks (82 % coverage in 2025) and safely wide at six months (91 %).",
-     "In the live hub, the 80 % ranges covered 91–93 % of outcomes; confidence-based ranges were 3–5 % narrower "
+     "In the live hub, the 90 % ranges for stocks covered 91–93 % of outcomes; confidence-based ranges were 3–5 % narrower "
      "with coverage still 90.3–91.7 %.",
      "A simple trading test earned about 5.3 % a year before costs but about **zero after costs**: the model is for risk, not stock picking."],
     bullets=True)
@@ -760,12 +760,13 @@ figure("fig_final.png", "The final model’s 80 % range width and its 2025 cover
 figure("fig_har.png", "Live hub (HAR): gain over the simple forecast by horizon")
 H2("8.3 Improvements needed to be made")
 table(["Found during testing", "Improvement", "Status"], [
-    ["A statistical test ignored overlapping days", "Added the Newey–West correction and re-ran all results", "Done (06-12-2026)"],
+    ["A statistical test used a wrong lag for overlapping days", "Replaced its variance formula and re-ran the gate results", "Done (06-12-2026)"],
     ["Intraday data left out delisted stocks", "Filled gaps from the nearest similar stock; AUC fell from 0.772 to an honest 0.695", "Done (05-12-2026)"],
     ["Ranges were the same width for every stock", "Ranges now depend on the model’s confidence", "Done (08-12-2026)"],
     ["Basket ignored option prices", "HAR-IV adopted for the basket; stocks on a live trial", "Done / trial to ~Apr 2027"],
     ["Past week’s mood not used", "Tested; helped only 1–3 days, so shown but not used", "Tested (12-12-2026)"],
     ["Nightly run stopped on battery power", "Run on mains power; task settings to be changed", "To do"],
+    ["Trained model is slow on a laptop", "Dashboard runs 64 to 512 paths; speed up to reach the full 1,000", "Future"],
     ["No news in the model yet", "Turn the company filings being collected into model inputs", "Future"],
 ], [4.6, 8.0, 3.8], size=9)
 
@@ -806,7 +807,7 @@ for role, text in (
 
 # ================================================================== SOURCE CODE
 H1(None, "Source Code (key parts of our Python code)")
-para("The full project has about 17,000 lines of Python in 19 packages. Three short, central parts are shown below.",
+para("The full project has about 17,000 lines of Python in 14 packages. Three short, central parts are shown below.",
      size=10, italic=True, color=GREY)
 box(["**Complete code on GitHub:** https://github.com/Sanivarapu-Yaswanth-Reddy/Market-Cast-2",
      "All of the code, the 260 automated tests, the configuration files and the instructions to run the project. "

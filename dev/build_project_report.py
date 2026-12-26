@@ -30,7 +30,8 @@ if not os.path.exists(_pf):
 with open(_pf, encoding="utf-8") as _f:
     PEOPLE = json.load(_f)
 MEMBERS = PEOPLE["members"]
-MEMBERS_TEXT = ", ".join(MEMBERS[:-1]) + " and " + MEMBERS[-1]
+BOLD = [f"**{m}**" for m in MEMBERS]          # names are bold wherever they appear
+MEMBERS_TEXT = ", ".join(BOLD[:-1]) + " and " + BOLD[-1]
 # optional 2nd argument: a student's name -> an individual copy (own name and class on the cover, certificate, details)
 STUDENT = None
 if len(sys.argv) > 2:
@@ -121,6 +122,28 @@ for name, size, color in (("Heading 1", 20, RED), ("Heading 2", 13, BLUE), ("Hea
     h.paragraph_format.space_after = Pt(8 if name == "Heading 1" else 4)
     h.paragraph_format.keep_with_next = True
 doc.styles["Heading 1"].paragraph_format.page_break_before = True
+
+
+def mark_division(style, side, color, size, space, fill=None):
+    """Subtle marker for a division: a thin coloured rule on one side of the heading, and optionally a pale band."""
+    pPr = doc.styles[style].element.get_or_add_pPr()
+    b, e = OxmlElement("w:pBdr"), OxmlElement(f"w:{side}")
+    for k, v in (("val", "single"), ("sz", size), ("space", space), ("color", color)):
+        e.set(qn(f"w:{k}"), str(v))
+    b.append(e)
+    new = [b]
+    if fill:
+        sh = OxmlElement("w:shd")
+        for k, v in (("val", "clear"), ("color", "auto"), ("fill", fill)):
+            sh.set(qn(f"w:{k}"), v)
+        new.append(sh)
+    spacing = pPr.find(qn("w:spacing"))              # the schema wants borders and shading before spacing
+    for x in new:
+        spacing.addprevious(x)
+
+
+mark_division("Heading 1", "bottom", "DFA3A3", 8, 4)
+mark_division("Heading 2", "left", "1F6FC1", 18, 6, "F1F6FC")
 for lvl in ("TOC 1", "TOC 2"):
     try:
         s = doc.styles[lvl]
@@ -357,8 +380,8 @@ p.paragraph_format.space_after = Pt(2)
 t = doc.add_table(rows=3, cols=2)
 t.style = "Table Grid"
 t.alignment = WD_TABLE_ALIGNMENT.CENTER
-_cover_rows = ((("NAME OF THE STUDENT", STUDENT["name"]), ("CLASS", STUDENT["class"]),
-                ("PROJECT TEAM", PEOPLE["team_name"] + ":\n" + "\n".join(MEMBERS))) if STUDENT else
+_cover_rows = ((("NAME OF THE STUDENT", STUDENT["name"] + " (" + PEOPLE["team_name"] + ")"), ("CLASS", STUDENT["class"]),
+                ("PROJECT TEAM", "\n".join(MEMBERS))) if STUDENT else
                (("NAME OF THE TEAM", PEOPLE["team_name"]), ("CLASS", PEOPLE["class"]),
                 ("TEAM MEMBERS", "\n".join(MEMBERS))))
 for i, (lab, val) in enumerate(_cover_rows):
@@ -369,6 +392,7 @@ for i, (lab, val) in enumerate(_cover_rows):
     for q in t.rows[i].cells[1].paragraphs:
         for rr in q.runs:
             rr.font.size = Pt(10)
+            rr.bold = True
     t.rows[i].cells[0].width, t.rows[i].cells[1].width = Cm(5.5), Cm(8.5)
     t.rows[i].height = Cm(0.9)
 
@@ -378,8 +402,8 @@ p.add_run().add_break(WD_BREAK.PAGE)
 gap(4)
 P("**CERTIFICATE**", "center", size=15).runs[0].underline = True
 gap(2)
-_cert_who = (("**" + STUDENT["name"] + "** of class **" + STUDENT["class"] + "**, a member of the project team " +
-              PEOPLE["team_name"] + " (" + MEMBERS_TEXT + "), has") if STUDENT else
+_cert_who = (("**" + STUDENT["name"] + "** of class **" + STUDENT["class"] + "**, a member of the project team **" +
+              PEOPLE["team_name"] + "** (" + MEMBERS_TEXT + "), has") if STUDENT else
              ("**" + PEOPLE["team_name"] + "** (" + MEMBERS_TEXT + ") of class " + PEOPLE["class"] + " have"))
 p = P("This is to certify that " + _cert_who +
       " completed the computer science investigatory project titled **“MarketCast: A "
@@ -408,8 +432,8 @@ gap(4)
 P("**ACKNOWLEDGEMENT**", "center", size=15)
 gap(1)
 for text in (
-    "We would like to express our sincere gratitude to our teacher, " + PEOPLE["teacher"] + ", PGT Computer Science, "
-    "and to our principal, " + PEOPLE["principal"] + ", for giving us the opportunity to work on this project, "
+    "We would like to express our sincere gratitude to our teacher, **" + PEOPLE["teacher"] + "**, PGT Computer Science, "
+    "and to our principal, **" + PEOPLE["principal"] + "**, for giving us the opportunity to work on this project, "
     "“MarketCast: A Probabilistic Scenario Engine for Indian Equities”. Working on it taught us a great "
     "deal about programming, data engineering, machine learning, statistics and the honest testing of a model, and "
     "we are truly thankful to them.",
@@ -421,11 +445,11 @@ for text in (
     p.paragraph_format.line_spacing = 1.8
 gap(2)
 _team_nb = "; ".join(m.replace(" ", "\u00a0") for m in MEMBERS)
-for lab, val in ((("Name of the Student", STUDENT["name"]), ("Class", STUDENT["class"]),
-                  ("Project Team", PEOPLE["team_name"] + ": " + _team_nb), ("Signature", "")) if STUDENT else
+for lab, val in ((("Name of the Student", STUDENT["name"] + " (" + PEOPLE["team_name"] + ")"), ("Class", STUDENT["class"]),
+                  ("Project Team", _team_nb), ("Signature", "")) if STUDENT else
                  (("Name of the Team", PEOPLE["team_name"]), ("Class", PEOPLE["class"]),
                   ("Team Members", _team_nb), ("Signature", ""))):
-    p = P(f"**{lab}**\t: {val}", "left")
+    p = P(f"**{lab}**\t: " + (f"**{val}**" if val else ""), "left")
     p.paragraph_format.tab_stops.add_tab_stop(Cm(5))
     p.paragraph_format.left_indent = Cm(5)            # hanging indent: a long value wraps under itself, not under the label
     p.paragraph_format.first_line_indent = Cm(-5)
@@ -444,19 +468,19 @@ H1("Project Log")
 P("The work was done between 2 November and 22 December 2026. The table is the team's log; the full plan, meeting "
   "minutes and communication rules are in the AI Project Logbook.")
 table(["Date", "Work done", "By"], [
-    ["02-11-2026 to 08-11-2026", "Readings on AI weather models and volatility research; set up the project folder, Python environments and Git", MEMBERS[0] + "; " + MEMBERS[1]],
-    ["09-11-2026 to 11-11-2026", "Background reading on NSE data and SEBI rules; team meeting to choose the problem", MEMBERS[0]],
-    ["12-11-2026 to 15-11-2026", "Users and their problems, empathy map, brainstorming of solutions", MEMBERS[2]],
-    ["16-11-2026 to 17-11-2026", "Product spec, data contract and model architecture written", MEMBERS[0]],
-    ["13-11-2026 to 20-11-2026", "Data collection and preparation: NSE, FRED, IIMA, RBI, NSDL; splits, bonuses, survivorship, point-in-time stamps", MEMBERS[1]],
-    ["26-11-2026 to 02-12-2026", "Baselines, first cloud training of the graph Transformer, hybrid model for long horizons", MEMBERS[0] + "; " + MEMBERS[1]],
-    ["03-12-2026 to 05-12-2026", "MarketCast-Q heads and calibration; intraday 15-minute bars from Angel One", MEMBERS[0] + "; " + MEMBERS[1]],
-    ["05-12-2026 to 06-12-2026", "Pre-registered gates on folds F5–F7; review, bug fixes and the fresh-years check", MEMBERS[3]],
-    ["06-12-2026 to 08-12-2026", "Research dashboard and the live trader’s hub", MEMBERS[0] + "; " + MEMBERS[1]],
-    ["08-12-2026 to 12-12-2026", "Live hub tests (HAR-X, confidence ranges, option-implied volatility); users test the prototype; market-mood test", MEMBERS[3]],
-    ["13-12-2026 to 14-12-2026", "Project report and logbook written", MEMBERS[0]],
-    ["13-12-2026 to 20-12-2026", "Video script, demo recordings, narration and editing", MEMBERS[2] + "; " + MEMBERS[4]],
-    ["21-12-2026 to 22-12-2026", "Final review of the report, logbook and video", MEMBERS[0]],
+    ["02-11-2026 to 08-11-2026", "Readings on AI weather models and volatility research; set up the project folder, Python environments and Git", BOLD[0] + "; " + BOLD[1]],
+    ["09-11-2026 to 11-11-2026", "Background reading on NSE data and SEBI rules; team meeting to choose the problem", BOLD[0]],
+    ["12-11-2026 to 15-11-2026", "Users and their problems, empathy map, brainstorming of solutions", BOLD[2]],
+    ["16-11-2026 to 17-11-2026", "Product spec, data contract and model architecture written", BOLD[0]],
+    ["13-11-2026 to 20-11-2026", "Data collection and preparation: NSE, FRED, IIMA, RBI, NSDL; splits, bonuses, survivorship, point-in-time stamps", BOLD[1]],
+    ["26-11-2026 to 02-12-2026", "Baselines, first cloud training of the graph Transformer, hybrid model for long horizons", BOLD[0] + "; " + BOLD[1]],
+    ["03-12-2026 to 05-12-2026", "MarketCast-Q heads and calibration; intraday 15-minute bars from Angel One", BOLD[0] + "; " + BOLD[1]],
+    ["05-12-2026 to 06-12-2026", "Pre-registered gates on folds F5–F7; review, bug fixes and the fresh-years check", BOLD[3]],
+    ["06-12-2026 to 08-12-2026", "Research dashboard and the live trader’s hub", BOLD[0] + "; " + BOLD[1]],
+    ["08-12-2026 to 12-12-2026", "Live hub tests (HAR-X, confidence ranges, option-implied volatility); users test the prototype; market-mood test", BOLD[3]],
+    ["13-12-2026 to 14-12-2026", "Project report and logbook written", BOLD[0]],
+    ["13-12-2026 to 20-12-2026", "Video script, demo recordings, narration and editing", BOLD[2] + "; " + BOLD[4]],
+    ["21-12-2026 to 22-12-2026", "Final review of the report, logbook and video", BOLD[0]],
 ], [4.0, 9.6, 2.8], size=9)
 
 # ================================================================== abstract
@@ -466,8 +490,8 @@ P("Nobody can say exactly where a share price will be next month. But it is poss
   "go wrong. This is the same change that weather forecasting went through: instead of one forecast (“32 "
   "degrees tomorrow”), a modern forecast gives many possible futures and the chance of each (“70% chance "
   "of rain”).")
-P("This project, **MarketCast**, is a **probabilistic scenario engine for the Indian stock market**. Every evening "
-  "after the market closes, it reads only what was truly known at 15:30 that day, and produces **1,000 coherent "
+P("This project, **MarketCast**, is a **probabilistic scenario engine for the Indian stock market**. For a "
+  "chosen trading day, it reads only what was truly known at 15:30 that day, and produces **up to 1,000 coherent "
   "possible futures** (scenario paths) for about **500 of the most traded NSE stocks** at the same time, from one "
   "day up to six months ahead. From these paths it reads out each stock’s likely range and volatility, the "
   "odds that the Nifty 50 goes up, sideways or down, the chance of a large fall, and the sectors that would be most "
@@ -484,10 +508,10 @@ P("Every claim was tested the honest way: 21 years of survivorship-free NSE data
   "EWMA and GARCH. The result is clear and honest: the model’s **volatility forecasts are 30–45% better** "
   "than the standard methods, also on fresh years it never saw, while its small edge on the *direction* of "
   "returns did **not** survive the fresh-years check and was withdrawn. A live **trader’s hub** now updates "
-  "intraday volatility ranges from 15-minute bars and keeps a tamper-proof record of every forecast.")
+  "intraday volatility ranges from 15-minute bars and keeps a tamper-proof record of its own forecasts.")
 tiles([
     ("21 years", "of survivorship-free NSE data"), ("8.69 M", "daily price rows"),
-    ("~500", "stocks forecast together"), ("1,000", "scenario paths every evening"),
+    ("~500", "stocks forecast together"), ("1,000", "scenario paths per forecast, by design"),
     ("17.3 M", "parameters in the graph trunk"), ("\u221245%", "volatility error vs GARCH (fresh years)"),
 ])
 
@@ -530,14 +554,14 @@ table(["Weather model", "MarketCast"], [
     ["Neighbouring grid points", "Sector tree links, top-10 correlated peers, curated global exposures"],
     ["Temperature, wind, pressure", "~60 channels per stock: returns, volatility, volume, delivery, F&O data"],
     ["Sun position, season (forcings)", "Calendar: weekday, month, expiry week, budget day, results season"],
-    ["Ensemble of 50 forecasts", "1,000 scenario paths per evening"],
+    ["Ensemble of 50 forecasts", "Up to 1,000 scenario paths per forecast"],
     ["CRPS training and scoring", "Fair CRPS for returns, QLIKE for volatility"],
 ], widths=[5.5, 10.5])
 
 H2("Technologies Used")
 bullets([
     "**Python 3** – The main language for everything: data collection, features, the model, evaluation, the "
-    "nightly updater and the web pages (about 17,000 lines in 19 packages).",
+    "nightly updater and the web pages (about 17,000 lines in 14 packages).",
     "**PyTorch** – The deep-learning library used to build and train the graph Transformer. The graph "
     "attention layer was written by hand (scatter-softmax) instead of using an extra graph library.",
     "**Parquet and DuckDB** – Column-based files and an in-process SQL engine that store and query the 8.69 "
@@ -566,7 +590,7 @@ P("Most market models look at one stock at a time. MarketCast’s central idea i
   "move consistently.")
 figure(os.path.join(A, "fig_hub.png"), "MarketCast at the centre of its data sources and outputs", width=14.5)
 
-H3("What the engine answers every evening")
+H3("What the engine answers")
 table(["Question", "Answer produced"], [
     ["How much could this stock move?", "Return quantiles (5%, 10% … 95%) and an 80% range at 1 day to 6 months"],
     ["How volatile will it be?", "Forecast realised volatility for each stock and the market basket"],
@@ -607,7 +631,7 @@ table(["Source", "What it contains", "Period"], [
     ["NSE cash bhavcopy", "Daily open, high, low, close, volume, turnover; 8,686,602 rows, 4,210 securities", "2005–2026"],
     ["NSE delivery data", "Share of traded quantity actually delivered", "2005–2026"],
     ["NSE F&O bhavcopy", "Futures and options: open interest, put-call ratio, implied volatility", "2010–2026"],
-    ["NSE indices", "About 145 indices including the Nifty 50 and India VIX", "2005–2026"],
+    ["NSE indices", "About 150 indices including the Nifty 50 and India VIX", "2012–2026"],
     ["FRED (US Federal Reserve)", "About 40 global series: US rates, crude oil, dollar, credit spreads", "2005–2026"],
     ["IIMA, RBI, NSDL", "Indian four-factor returns, policy rates, foreign investor flows", "2005–2026"],
     ["Angel One SmartAPI", "15-minute bars for 1,696 stocks", "Oct 2016–2026"],
@@ -755,7 +779,7 @@ H3("Cross-horizon factor t-copula")
 P("Finally, the separate forecasts for 10, 20, 63, 84 and 126 sessions are joined into whole **paths**. Horizons "
   "are linked like Brownian motion (correlation √(shorter/longer)), stocks are linked through the market and "
   "sector factors, and a chi-square **stress scalar** per path makes some paths stormy for everyone at once, which "
-  "produces realistic fat tails. Down-market correlations are used when the tide is falling. The result is **1,000 "
+  "produces realistic fat tails. Down-market correlations are used when the tide is falling. The result is **up to 1,000 "
   "coherent paths** for about 500 stocks.")
 H3("The decision layer (L9)")
 P("The last layer is ordinary deterministic code. It turns paths into price ranges, portfolio returns, "
@@ -772,7 +796,7 @@ P("The architecture reads the market like a weather model reads the sky: encode 
 # ================================================================== working
 H1("Working of the Model")
 P("This chapter explains how the model is trained, how it was tested without fooling ourselves, what the final "
-  "model looks like and how it runs every evening.")
+  "model looks like and how it is run.")
 figure(os.path.join(A, "fig_timeline.png"), "The rhythm of one forecast, from the closing bell to the next session")
 
 H2("1. Training and Honest Evaluation")
@@ -780,8 +804,8 @@ H3("Walk-forward folds")
 P("A model must never be tested on years it learnt from. MarketCast uses **walk-forward folds**: each fold trains "
   "on all years from 2008 up to a point, chooses settings on the next year (validation) and is scored on the year "
   "after that (test). A gap of 20 sessions (**purge**) and another 20 (**embargo**) separate them, because a "
-  "20-day return target overlaps neighbouring days. The first half of 2026 is a **sealed vault**, opened only once, "
-  "and from July 2026 forecasts are recorded live. Twenty named companies and a stratified 15% sample are held "
+  "20-day return target overlaps neighbouring days. The first half of 2026 is a **sealed vault**: it is still closed and may be "
+  "opened only once. The period from July 2026 is the live window. Twenty named companies and a stratified 15% sample are held "
   "out of training completely.")
 figure(os.path.join(A, "fig_folds.png"), "Walk-forward folds F1–F9, the sealed vault and the live window")
 H3("Training recipe")
@@ -807,7 +831,8 @@ P("Every comparison is decided by a **pre-registered gate**: the pass mark is wr
 H2("2. The Final Model and Its Results")
 P("The chosen model, **q10final**, uses the p5-hybrid trunk from fold F7. Its Q heads were first trained on "
   "2008–2024 with early stopping on 2025 (best at epoch 5), then refitted on 2008–2025 for 5 epochs. "
-  "It forecasts 10, 20, 63, 84 and 126 sessions ahead.")
+  "It forecasts 10, 20, 63, 84 and 126 sessions ahead. The fresh-years check below used the same Q design frozen at "
+  "fold F7, before it had seen 2024 or 2025; q10final itself has since learnt from those years.")
 figure(os.path.join(A, "fig_results.png"), "Return skill fades on fresh years, volatility skill holds (negative = better than baseline)")
 table(["Test", "Returns (CRPS vs B0 / B2)", "Volatility (QLIKE)", "Verdict"], [
     ["Validation 2020–22, h = 10", "−1.49% / −1.19%", "−42.65% vs GARCH", "Gate passed"],
@@ -838,10 +863,10 @@ P("A second, faster model runs during the trading day. It uses a pooled **HAR-RV
 figure(os.path.join(A, "fig_har.png"), "HAR-RV gain over the naive forecast, by horizon")
 bullets([
     "**Horizons** of 1, 2, 3, 7, 14 and 20 sessions, with QLIKE gains of 17–27% for stocks and 14–24% for "
-    "the basket; 80% ranges covered 91–93% of outcomes.",
-    "**HAR-IV** (adding India VIX) was adopted for the basket; for single stocks it is on a live trial until about April 2027.",
+    "the basket; the 90% ranges covered 91–93% of outcomes for stocks.",
+    "**HAR-IV** (adding option-implied volatility) was adopted for the basket; for single stocks it is on a live trial until about April 2027.",
     "**Confidence-based ranges** widen for stocks whose forecasts have been less reliable.",
-    "**Tamper-proof ledger:** each forecast is written before the outcome is known and chained with SHA-256 hashes, "
+    "**Tamper-proof ledger:** each hub forecast is written before the outcome is known and chained with SHA-256 hashes, "
     "so no past forecast can be quietly changed.",
 ])
 
@@ -877,7 +902,7 @@ table(["Feature", "Typical stock app", "Single-stock ML model", "MarketCast"], [
     ["Forecasts a full range of outcomes", "No", "No", "**Yes**"],
     ["Models all ~500 stocks together", "No", "No", "**Yes**"],
     ["Sector and global links in the model", "No", "Rarely", "**Yes**"],
-    ["Coherent scenario paths (1,000 per day)", "No", "No", "**Yes**"],
+    ["Coherent scenario paths (up to 1,000)", "No", "No", "**Yes**"],
     ["Survivorship-free, point-in-time data", "No", "Rarely", "**Yes**"],
     ["Sealed test data and pre-registered gates", "No", "No", "**Yes**"],
     ["Beats GARCH and EWMA on fresh years", "No", "Unknown", "**Yes** (volatility)"],
@@ -901,10 +926,10 @@ numbered([
     "from 1 to 126 trading sessions ahead.",
     "**Model the market as one connected system** – use a sector graph so that stocks, sectors, the index "
     "and global factors move consistently.",
-    "**Generate coherent scenarios** – produce 1,000 joint paths every evening and read all answers from them.",
+    "**Generate coherent scenarios** – produce up to 1,000 joint paths per forecast and read all answers from them.",
     "**Beat strong baselines honestly** – compare with EWMA, GARCH, DCC-GARCH, LightGBM and TFT using "
     "walk-forward folds, a sealed vault and pre-registered gates.",
-    "**Run every day automatically** – update data, forecasts and scores each evening without manual work.",
+    "**Stay up to date automatically** – download, rebuild and check the data each evening without manual work.",
     "**Present results clearly** – a dashboard and a live hub that show ranges, risk and track record in plain terms.",
 ])
 
@@ -963,7 +988,7 @@ P("Retail investors in India mostly see single target prices and past charts. Th
   "beats the standard methods.**")
 H2("2. Proposed System")
 P("MarketCast collects point-in-time data, encodes every stock, connects them through a sector graph, generates "
-  "1,000 coherent scenario paths with a calibrated two-stage model, and reads ranges and risk from them. A harness "
+  "up to 1,000 coherent scenario paths with a calibrated two-stage model, and reads ranges and risk from them. A harness "
   "scores every version against baselines on walk-forward folds with pre-registered gates. A nightly job keeps "
   "everything current, and a dashboard and hub present the results.")
 table(["Existing approach", "Limitation", "MarketCast"], [
@@ -976,10 +1001,10 @@ H2("3. Feasibility Study")
 H3("Technical Feasibility")
 P("All parts use mature, free tools. Handling 8.7 million rows works on a laptop thanks to Parquet and DuckDB. "
   "The large network needs a GPU only for training, which was rented on Vertex AI; inference and the Q heads run on "
-  "the CPU. Over 240 automated tests guard the data rules and the model maths.")
+  "the CPU. 260 automated tests guard the data rules and the model maths.")
 H3("Operational Feasibility")
 P("A Windows scheduled task starts the nightly run at 19:00 on weekdays. It locks itself, downloads new files, "
-  "rebuilds the tables, refuses to continue if any past value changed (exit code 3), and writes a report. The user "
+  "rebuilds the tables, checks that no past value changed (if one did, it ends with exit code 3), and writes a report. The user "
   "only opens the dashboard in a browser.")
 H3("Economic Feasibility")
 P("NSE archives, FRED, IIMA, RBI and NSDL data are free; the Angel One API is free for account holders; all "
@@ -991,8 +1016,8 @@ P("The analysis shows a real gap (honest, joint, probabilistic risk forecasts fo
 # ================================================================== system design
 H1("System Design")
 H2("1. Flowchart")
-P("The flowchart shows one evening run of the system, from the scheduled start to frozen forecasts.")
-figure(os.path.join(A, "fig_flowchart.png"), "Flowchart of the nightly MarketCast run", width=12)
+P("The flowchart shows the nightly data run, and the steps that follow when the user asks for a forecast.")
+figure(os.path.join(A, "fig_flowchart.png"), "Flowchart of the nightly data run and a forecast", width=12)
 H2("2. Data Flow Diagram")
 P("The Level 1 data flow diagram shows the outside sources, the five main processes, the data stores and the two "
   "kinds of user.")
@@ -1048,9 +1073,9 @@ table(["#", "Test", "Input", "Expected result", "Result"], [
     ["9", "Ledger tampering", "Edit one old forecast", "Hash chain check fails", "Pass"],
     ["10", "Number checker", "Summary text with a wrong number", "Text rejected", "Pass"],
     ["11", "Intraday survivorship", "Delisted stock in bar data", "Filled by nearest neighbour, not dropped", "Pass"],
-    ["12", "DM test", "Overlapping 10-day errors", "Newey–West lag applied", "Pass"],
+    ["12", "DM test", "Overlapping 10-day errors", "Variance allows for the overlap", "Pass"],
 ], widths=[0.7, 3.2, 4.1, 5.8, 1.6], size=8.5)
-P("Reviews also found and fixed real bugs: a missing Newey–West lag in the Diebold–Mariano test, a tide "
+P("Reviews also found and fixed real bugs: a wrong lag in the Diebold–Mariano test that made p-values too small, a tide "
   "weight that peeked at the validation year, random seeds that changed between runs, and an intraday survivorship "
   "leak that had made one result look too good (AUC 0.772 fell to an honest 0.695). Each fix was re-tested and "
   "the affected results were re-run.")
@@ -1087,7 +1112,7 @@ bullets([
     "**Honest by design:** point-in-time data, survivorship-free history, sealed vault and pre-registered gates.",
     "**Explainable:** tide, current and swimmer show whether risk comes from the market, the sector or the company.",
     "**Cheap to run:** daily use needs only a laptop and free data; retraining the Q heads takes minutes.",
-    "**Accountable:** every live forecast is stored in a hash-chained ledger and scored automatically.",
+    "**Accountable:** every live hub forecast is stored in a hash-chained ledger and scored automatically.",
 ])
 H2("Limitations")
 bullets([
@@ -1095,6 +1120,9 @@ bullets([
     "**Wide long-horizon bands:** at 84–126 sessions the 80% bands covered 90–91% in 2025, so they are "
     "safe but wider than necessary.",
     "**No news yet:** company filings and news are being collected but are not yet model inputs (layer L3).",
+    "**Slow on a laptop:** a new scenario run with the trained network can take over 20 minutes on a CPU, so the "
+    "dashboard screens in this report use the fast baseline B1. The dashboard offers 64 to 512 paths per run, for "
+    "dates up to the end of 2025.",
     "**GPU needed for the trunk:** retraining the 17.3 M-parameter network needs rented cloud GPUs.",
     "**Data dependence:** if NSE archive formats or the Angel One API change, collectors must be updated.",
     "**Not advice:** results are for risk awareness and learning, not for trading decisions.",
@@ -1104,15 +1132,15 @@ bullets([
 H1("Conclusion")
 P("MarketCast shows that the ideas behind modern AI weather forecasting can be carried over to a stock market. "
   "A graph Transformer that reads every stock together, steered by shared random market moods and calibrated by a "
-  "transparent tide-current-swimmer stage, produces 1,000 coherent futures for about 500 Indian stocks each "
-  "evening. Tested strictly, it forecasts **risk and volatility far better** than the standard methods, while the "
+  "transparent tide-current-swimmer stage, produces up to 1,000 coherent futures for about 500 Indian "
+  "stocks. Tested strictly, it forecasts **risk and volatility far better** than the standard methods, while the "
   "fresh-years check showed that it has **no reliable edge on direction**, a result that was reported openly.")
 P("The project also taught the most important lesson in data science: the hardest and most valuable part is not "
   "building a big model, but making sure the test is fair. Point-in-time data, sealed years and pre-registered "
   "gates turned an exciting but uncertain model into one whose strengths and limits are clearly known.")
 H2("Source Code")
 callout("Complete code on GitHub", "**https://github.com/Sanivarapu-Yaswanth-Reddy/Market-Cast-2**. All of the code "
-        "(about 17,000 lines of Python in 19 packages), the 260 automated tests, the configuration files, the design "
+        "(about 17,000 lines of Python in 14 packages), the 260 automated tests, the configuration files, the design "
         "documents and the instructions to run the project. The data, the trained model files and account keys are "
         "not included.")
 H2("Future Scope")
@@ -1122,7 +1150,7 @@ bullets([
     "**World-data model:** add demand, industry and economic data so the model can understand *why* sectors move.",
     "**Price fans:** show each stock’s range as a fan chart that widens day by day.",
     "**Richer sector web:** finer NSE industry levels and supplier–customer links between companies.",
-    "**Live verdict on HAR-IV:** decide in about April 2027, from the ledger, whether India VIX helps single stocks.",
+    "**Live verdict on HAR-IV:** decide in about April 2027, from the ledger, whether option-implied volatility helps single stocks.",
     "**Mobile app:** a phone version of the hub with alerts when a range is broken.",
 ])
 
