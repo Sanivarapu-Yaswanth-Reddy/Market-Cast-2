@@ -779,7 +779,7 @@ box(["After we agreed on the problem on 11 November, we split the work by role. 
      "would be judged against the same yardstick. The prototype builder then trained the graph model on rented cloud "
      "GPUs, and the team met after each result to decide the next step: the generative model, then the hybrid model, "
      "then MarketCast-Q.",
-     "From 5 to 6 December the tester ran the pre-registered gates and a review that found and fixed real bugs. When "
+     "From 5 to 6 December the testers ran the pre-registered gates and a review that found and fixed real bugs. When "
      "the fresh-years check showed that the return claim did not hold, the whole team agreed to withdraw it and say so "
      "openly. From 8 December our user tested the dashboard and the trader’s hub, and their requests led to the "
      "confidence-based ranges and the option-implied volatility trial.",
